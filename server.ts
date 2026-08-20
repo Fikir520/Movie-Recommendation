@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { MOVIES_DATABASE } from './src/data/movies.js';
@@ -11,9 +12,29 @@ import { RecommendationEvaluator } from './src/engine/evaluation.js';
 import { PROMPT_TEMPLATES, buildPromptPayload } from './src/engine/prompts.js';
 import { Movie, UserProfile, UserRating, UserInteraction, PromptTemplate } from './src/types.js';
 
+// Password Hashing Utility
+function hashPassword(password: string): string {
+  const salt = 'cinematch_salt_2026_pro_sec';
+  return crypto.createHmac('sha256', salt).update(password).digest('hex');
+}
+
+function sanitizeUser(user: UserProfile): UserProfile {
+  const sanitized = { ...user };
+  delete (sanitized as Record<string, unknown>).passwordHash;
+  return sanitized;
+}
+
 // In-Memory Database Store (Stateful for session interactions)
 const moviesStore: Movie[] = [...MOVIES_DATABASE];
-const usersStore: Map<string, UserProfile> = new Map(SAMPLE_USERS.map(u => [u.id, JSON.parse(JSON.stringify(u))]));
+const usersStore: Map<string, UserProfile> = new Map(
+  SAMPLE_USERS.map(u => {
+    const copy = JSON.parse(JSON.stringify(u));
+    copy.name = copy.username.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+    copy.passwordHash = hashPassword('password123');
+    return [u.id, copy];
+  })
+);
+const activeTokensStore: Map<string, string> = new Map(); // token -> userId
 const backgroundRatingsStore: UserRating[] = [...SYNTHETIC_BACKGROUND_RATINGS];
 const userInteractionsLog: UserInteraction[] = [];
 
@@ -163,20 +184,191 @@ async function startServer() {
     res.json({ baseMovie: movie, recommendations: similar });
   });
 
+  // ===================== AUTHENTICATION ENDPOINTS =====================
+
+  // Auth: Sign Up
+  app.post('/api/auth/signup', (req, res) => {
+    const { name, email, password } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Full Name is required' });
+    }
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+    if (!password || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const existingUser = Array.from(usersStore.values()).find(
+      u => u.email.toLowerCase() === cleanEmail
+    );
+
+    if (existingUser) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+    }
+
+    const newId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const trimmedName = name.trim();
+    const newUser: UserProfile = {
+      id: newId,
+      name: trimmedName,
+      username: trimmedName,
+      email: cleanEmail,
+      passwordHash: hashPassword(password),
+      preferredGenres: [],
+      selectedFavoriteMovieIds: [],
+      ratings: {},
+      favorites: [],
+      likes: [],
+      watchHistory: [],
+      isNewUser: true,
+      createdAt: new Date().toISOString()
+    };
+
+    usersStore.set(newId, newUser);
+    const token = crypto.randomBytes(24).toString('hex');
+    activeTokensStore.set(token, newId);
+
+    refreshCollaborativeModel();
+    res.status(201).json({
+      success: true,
+      message: 'Account created successfully',
+      user: sanitizeUser(newUser),
+      token
+    });
+  });
+
+  // Auth: Sign In
+  app.post('/api/auth/signin', (req, res) => {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const user = Array.from(usersStore.values()).find(
+      u => u.email.toLowerCase() === cleanEmail
+    );
+
+    if (!user || user.passwordHash !== hashPassword(password)) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const token = crypto.randomBytes(24).toString('hex');
+    activeTokensStore.set(token, user.id);
+
+    res.json({
+      success: true,
+      message: 'Signed in successfully',
+      user: sanitizeUser(user),
+      token
+    });
+  });
+
+  // Auth: Forgot / Reset Password
+  app.post('/api/auth/forgot-password', (req, res) => {
+    const { email, newPassword } = req.body;
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Please provide a valid email address' });
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const user = Array.from(usersStore.values()).find(
+      u => u.email.toLowerCase() === cleanEmail
+    );
+
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email address' });
+    }
+
+    if (newPassword) {
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters long' });
+      }
+      user.passwordHash = hashPassword(newPassword);
+      const token = crypto.randomBytes(24).toString('hex');
+      activeTokensStore.set(token, user.id);
+
+      return res.json({
+        success: true,
+        message: 'Password has been securely reset. You are now logged in.',
+        user: sanitizeUser(user),
+        token
+      });
+    }
+
+    // Acknowledge valid email for reset prompt
+    res.json({
+      success: true,
+      message: 'Account verified. You can now set your new password.',
+      email: cleanEmail
+    });
+  });
+
+  // Auth: Get Current Authenticated User (Session Verification)
+  app.get('/api/auth/me', (req, res) => {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : (req.query.token as string);
+
+    if (!token || !activeTokensStore.has(token)) {
+      return res.status(401).json({ error: 'Unauthorized or session expired' });
+    }
+
+    const userId = activeTokensStore.get(token)!;
+    const user = usersStore.get(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ user: sanitizeUser(user) });
+  });
+
+  // Auth: Update User Profile / Settings
+  app.post('/api/auth/update-profile', (req, res) => {
+    const { userId, name, preferredGenres, selectedFavoriteMovieIds, newPassword } = req.body;
+
+    const user = usersStore.get(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User profile not found' });
+    }
+
+    if (name && name.trim()) {
+      user.name = name.trim();
+      user.username = name.trim();
+    }
+
+    if (preferredGenres && Array.isArray(preferredGenres)) {
+      user.preferredGenres = preferredGenres;
+    }
+
+    if (selectedFavoriteMovieIds && Array.isArray(selectedFavoriteMovieIds)) {
+      user.selectedFavoriteMovieIds = selectedFavoriteMovieIds;
+      for (const id of selectedFavoriteMovieIds) {
+        if (!user.favorites.includes(id)) user.favorites.push(id);
+      }
+    }
+
+    if (newPassword && newPassword.length >= 6) {
+      user.passwordHash = hashPassword(newPassword);
+    }
+
+    user.isNewUser = false;
+    refreshCollaborativeModel();
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: sanitizeUser(user)
+    });
+  });
+
   // 5. Get User Profiles list (for quick switching)
   app.get('/api/user/profiles', (req, res) => {
-    const profiles = Array.from(usersStore.values()).map(u => ({
-      id: u.id,
-      username: u.username,
-      email: u.email,
-      preferredGenres: u.preferredGenres || [],
-      selectedFavoriteMovieIds: u.selectedFavoriteMovieIds || [],
-      ratings: u.ratings || {},
-      favorites: u.favorites || [],
-      likes: u.likes || [],
-      watchHistory: u.watchHistory || [],
-      isNewUser: u.isNewUser || false
-    }));
+    const profiles = Array.from(usersStore.values()).map(u => sanitizeUser(u));
     res.json({ profiles });
   });
 
@@ -186,7 +378,7 @@ async function startServer() {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    res.json({ user });
+    res.json({ user: sanitizeUser(user) });
   });
 
   // 7. Update User Preferences (genres, onboarding favorite movies)
@@ -247,14 +439,28 @@ async function startServer() {
     res.json({ success: true, user: newUser });
   });
 
-  // 9. Generate Hybrid Recommendations for User
+  // 9. Generate Hybrid Recommendations for User (or Guest)
   app.get('/api/recommendations/:userId', (req, res) => {
     const { userId } = req.params;
     const { contentWeight, collaborativeWeight, limit, filterWatched, genre } = req.query;
 
-    const user = usersStore.get(userId);
+    let user = usersStore.get(userId);
+    let isGuest = false;
     if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+      isGuest = true;
+      user = {
+        id: 'guest',
+        name: 'Guest Explorer',
+        username: 'guest',
+        email: 'guest@cinematch.ai',
+        preferredGenres: ['Science Fiction', 'Action', 'Drama', 'Adventure', 'Thriller', 'Animation'],
+        selectedFavoriteMovieIds: ['m1', 'm5', 'm11'],
+        ratings: {},
+        favorites: [],
+        likes: [],
+        watchHistory: [],
+        isNewUser: true
+      };
     }
 
     const weights = {
@@ -265,15 +471,16 @@ async function startServer() {
     const recs = hybridEngine.recommend(user, {
       weights,
       limit: limit ? parseInt(limit as string, 10) : 12,
-      filterWatched: filterWatched === 'true' || filterWatched === undefined,
+      filterWatched: isGuest ? false : (filterWatched === 'true' || filterWatched === undefined),
       genreFilter: genre && typeof genre === 'string' && genre !== 'All' ? genre : undefined
     });
 
-    const isColdStart = Object.keys(user.ratings).length <= 1;
+    const isColdStart = isGuest || Object.keys(user.ratings).length <= 1;
 
     res.json({
-      userId,
+      userId: user.id,
       isColdStart,
+      isGuest,
       effectiveWeights: {
         contentWeight: isColdStart ? 0.95 : weights.contentWeight,
         collaborativeWeight: isColdStart ? 0.05 : weights.collaborativeWeight

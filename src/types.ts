@@ -2,6 +2,7 @@ export interface Movie {
   id: string;
   tmdbId?: number;
   title: string;
+  originalTitle?: string;
   genres: string[];
   description: string;
   keywords: string[];
@@ -15,6 +16,8 @@ export interface Movie {
   backdropUrl: string;
   duration: number; // in minutes
   language: string;
+  country: string;
+  region?: string;
   tags: string[];
   trailerYoutubeKey?: string;
 }
@@ -36,15 +39,46 @@ export interface UserInteraction {
 
 export interface UserProfile {
   id: string;
+  name?: string;
   username: string;
   email: string;
+  passwordHash?: string;
   preferredGenres: string[];
   selectedFavoriteMovieIds: string[];
   ratings: Record<string, number>; // movieId -> rating (1-5)
   favorites: string[]; // movieIds
   likes: string[]; // movieIds
   watchHistory: string[]; // movieIds
+  language?: string; // 'en' | 'am' | 'ar' | etc.
+  country?: string; // 'Ethiopia' | 'United States' | 'South Korea' etc.
+  preferredLanguages?: string[];
+  preferredCountries?: string[];
+  themeMode?: 'dark' | 'cinematic' | 'amoled';
+  recommendationPersonalization?: boolean;
+  historyTracking?: boolean;
   isNewUser?: boolean;
+  createdAt?: string;
+}
+
+export interface AuthSession {
+  user: UserProfile;
+  token: string;
+}
+
+export interface SignUpData {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface SignInData {
+  email: string;
+  password: string;
+}
+
+export interface ForgotPasswordData {
+  email: string;
+  newPassword?: string;
 }
 
 export interface RecommendationScore {
@@ -74,20 +108,37 @@ export interface RecommendationWeights {
   explorationRate: number; // e.g. 0.1 (bonus for high-rated diverse items)
 }
 
+export interface MetricAtK {
+  at3: number;
+  at5: number;
+  at10: number;
+}
+
 export interface EvaluationMetrics {
   rmse: number;
   mae: number;
-  precisionAtK: {
-    k: number;
-    precision: number;
-    recall: number;
-    f1Score: number;
-  }[];
+  precisionAtK: MetricAtK & {
+    list?: {
+      k: number;
+      precision: number;
+      recall: number;
+      f1Score: number;
+    }[];
+  };
+  recallAtK: MetricAtK;
+  mapAtK: MetricAtK;
+  ndcgAtK: MetricAtK;
   coveragePercentage: number;
+  catalogCoveragePercent: number;
+  intraListDiversity: number;
+  serendipityIndex: number;
   totalMovies: number;
   totalUsers: number;
   totalRatings: number;
+  testUsersCount: number;
+  testRatingsCount: number;
   avgLatencyMs: number;
+  meanAlgorithmLatencyMs: number;
   contentOnlyPrecision: number;
   collabOnlyPrecision: number;
   hybridPrecision: number;

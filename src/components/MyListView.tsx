@@ -5,14 +5,16 @@ import {
   Star,
   History,
   Film,
-  Compass
+  Compass,
+  LogIn,
+  UserPlus
 } from 'lucide-react';
 import { Movie, UserProfile } from '../types.js';
 import { MovieCard } from './MovieCard.js';
 import { GenreTheme } from '../lib/genreThemes.js';
 
 interface MyListViewProps {
-  currentUser: UserProfile;
+  currentUser: UserProfile | null;
   allMovies: Movie[];
   onSelectMovie: (movie: Movie) => void;
   onToggleWatchlist: (movie: Movie) => void;
@@ -21,6 +23,7 @@ interface MyListViewProps {
   onPlayTrailer: (movie: Movie) => void;
   onWhyThisMovie?: (movie: Movie) => void;
   onNavigateToDiscover: () => void;
+  onOpenAuth?: (mode: 'signin' | 'signup') => void;
   activeTheme?: GenreTheme;
 }
 
@@ -34,9 +37,13 @@ export const MyListView: React.FC<MyListViewProps> = ({
   onPlayTrailer,
   onWhyThisMovie,
   onNavigateToDiscover,
+  onOpenAuth,
   activeTheme
 }) => {
   const [activeTab, setActiveTab] = useState<'watchlist' | 'liked' | 'rated' | 'history'>('watchlist');
+
+  // If user is not logged in
+  const isGuest = !currentUser || currentUser.id === 'guest';
 
   // Map IDs to full movie objects
   const movieMap = new Map<string, Movie>(allMovies.map((m) => [m.id, m]));
@@ -63,6 +70,41 @@ export const MyListView: React.FC<MyListViewProps> = ({
     .map((id) => movieMap.get(id))
     .filter((m): m is Movie => !!m);
 
+  if (isGuest) {
+    return (
+      <div className="max-w-4xl mx-auto px-6 sm:px-12 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-neutral-900 border border-white/10 flex items-center justify-center mx-auto text-amber-400 shadow-2xl">
+          <Bookmark className="w-8 h-8" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-3xl font-black text-white font-serif">
+            Your Personal Movie Library
+          </h2>
+          <p className="text-sm text-neutral-400 max-w-md mx-auto leading-relaxed">
+            Sign in to track your saved watchlist, liked films, star ratings, and watch history synchronized across all your devices.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => onOpenAuth?.('signin')}
+            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-extrabold text-xs shadow-xl hover:bg-neutral-200 transition-all cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Sign In</span>
+          </button>
+          <button
+            onClick={() => onOpenAuth?.('signup')}
+            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-90 text-black font-extrabold text-xs shadow-xl transition-all cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Create Free Account</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-12 py-10 space-y-8">
       {/* Header */}
@@ -71,7 +113,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
           My Library & Activity
         </h2>
         <p className="text-sm text-neutral-400 mt-1">
-          Your saved watchlist, liked masterpieces, personal ratings, and viewing history
+          Your saved watchlist, liked masterpieces, personal ratings, and viewing history for {currentUser?.name || currentUser?.username}
         </p>
       </div>
 
@@ -127,118 +169,31 @@ export const MyListView: React.FC<MyListViewProps> = ({
       </div>
 
       {/* Tab Content */}
-      {activeTab === 'watchlist' && (
-        <div>
-          {watchlistMovies.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-              {watchlistMovies.map((movie) => (
-                <div key={movie.id} className="flex justify-center">
-                  <MovieCard
-                    movie={movie}
-                    isWatchlisted={true}
-                    isLiked={safeLikes.includes(movie.id)}
-                    userRating={safeRatings[movie.id]}
-                    onSelect={onSelectMovie}
-                    onToggleWatchlist={onToggleWatchlist}
-                    onToggleLike={onToggleLike}
-                    onRate={onRateMovie}
-                    onPlayTrailer={onPlayTrailer}
-                    onWhyThisMovie={onWhyThisMovie}
-                    activeTheme={activeTheme}
-                    size="md"
-                  />
+      <div>
+        {activeTab === 'watchlist' && (
+          <div>
+            {watchlistMovies.length === 0 ? (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Bookmark className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">Your watchlist is currently empty</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    Explore trending movies and click the bookmark button on any movie card to save it here.
+                  </p>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Bookmark className="w-12 h-12 text-neutral-600" />}
-              title="Your My List is Empty"
-              description="Save movies you want to watch later by clicking the + button on any movie card or hero banner."
-              buttonText="Discover Movies"
-              onAction={onNavigateToDiscover}
-            />
-          )}
-        </div>
-      )}
-
-      {activeTab === 'liked' && (
-        <div>
-          {likedMovies.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-              {likedMovies.map((movie) => (
-                <div key={movie.id} className="flex justify-center">
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Discover Movies</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                {watchlistMovies.map((movie) => (
                   <MovieCard
-                    movie={movie}
-                    isWatchlisted={safeFavorites.includes(movie.id)}
-                    isLiked={true}
-                    userRating={safeRatings[movie.id]}
-                    onSelect={onSelectMovie}
-                    onToggleWatchlist={onToggleWatchlist}
-                    onToggleLike={onToggleLike}
-                    onRate={onRateMovie}
-                    onPlayTrailer={onPlayTrailer}
-                    onWhyThisMovie={onWhyThisMovie}
-                    activeTheme={activeTheme}
-                    size="md"
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Heart className="w-12 h-12 text-neutral-600" />}
-              title="No Liked Movies Yet"
-              description="Click the heart icon on any movie to bookmark your favorite films and refine your recommendations."
-              buttonText="Explore Catalog"
-              onAction={onNavigateToDiscover}
-            />
-          )}
-        </div>
-      )}
-
-      {activeTab === 'rated' && (
-        <div>
-          {ratedEntries.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-              {ratedEntries.map(({ movie, rating }) => (
-                <div key={movie.id} className="flex justify-center">
-                  <MovieCard
-                    movie={movie}
-                    userRating={rating}
-                    isWatchlisted={safeFavorites.includes(movie.id)}
-                    isLiked={safeLikes.includes(movie.id)}
-                    onSelect={onSelectMovie}
-                    onToggleWatchlist={onToggleWatchlist}
-                    onToggleLike={onToggleLike}
-                    onRate={onRateMovie}
-                    onPlayTrailer={onPlayTrailer}
-                    onWhyThisMovie={onWhyThisMovie}
-                    activeTheme={activeTheme}
-                    size="md"
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={<Star className="w-12 h-12 text-neutral-600" />}
-              title="No Ratings Submitted"
-              description="Rate movies you have watched from 1 to 5 stars to train your personalized collaborative filtering engine."
-              buttonText="Start Rating Movies"
-              onAction={onNavigateToDiscover}
-            />
-          )}
-        </div>
-      )}
-
-      {activeTab === 'history' && (
-        <div>
-          {historyMovies.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-              {historyMovies.map((movie) => (
-                <div key={movie.id} className="flex justify-center">
-                  <MovieCard
+                    key={movie.id}
                     movie={movie}
                     isWatchlisted={safeFavorites.includes(movie.id)}
                     isLiked={safeLikes.includes(movie.id)}
@@ -250,42 +205,137 @@ export const MyListView: React.FC<MyListViewProps> = ({
                     onPlayTrailer={onPlayTrailer}
                     onWhyThisMovie={onWhyThisMovie}
                     activeTheme={activeTheme}
-                    size="md"
                   />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'liked' && (
+          <div>
+            {likedMovies.length === 0 ? (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Heart className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">No liked movies yet</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    Tap the heart icon on films you love to train your content-based AI profile.
+                  </p>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={<History className="w-12 h-12 text-neutral-600" />}
-              title="No Watch History"
-              description="Movies you watch trailers for or explore in detail will automatically appear here."
-              buttonText="Browse Catalog"
-              onAction={onNavigateToDiscover}
-            />
-          )}
-        </div>
-      )}
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Explore Movies</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                {likedMovies.map((movie) => (
+                  <MovieCard
+                    key={movie.id}
+                    movie={movie}
+                    isWatchlisted={safeFavorites.includes(movie.id)}
+                    isLiked={safeLikes.includes(movie.id)}
+                    userRating={safeRatings[movie.id]}
+                    onSelect={onSelectMovie}
+                    onToggleWatchlist={onToggleWatchlist}
+                    onToggleLike={onToggleLike}
+                    onRate={onRateMovie}
+                    onPlayTrailer={onPlayTrailer}
+                    onWhyThisMovie={onWhyThisMovie}
+                    activeTheme={activeTheme}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'rated' && (
+          <div>
+            {ratedEntries.length === 0 ? (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Star className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">No rated movies yet</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    Rate movies 1 to 5 stars to calibrate your collaborative filtering matrix.
+                  </p>
+                </div>
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Start Rating</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                {ratedEntries.map(({ movie, rating }) => (
+                  <div key={movie.id} className="relative group">
+                    <MovieCard
+                      movie={movie}
+                      isWatchlisted={safeFavorites.includes(movie.id)}
+                      isLiked={safeLikes.includes(movie.id)}
+                      userRating={rating}
+                      onSelect={onSelectMovie}
+                      onToggleWatchlist={onToggleWatchlist}
+                      onToggleLike={onToggleLike}
+                      onRate={onRateMovie}
+                      onPlayTrailer={onPlayTrailer}
+                      onWhyThisMovie={onWhyThisMovie}
+                      activeTheme={activeTheme}
+                    />
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md border border-amber-400/40 text-amber-400 text-[10px] font-black flex items-center gap-1 z-20 pointer-events-none">
+                      <Star className="w-3 h-3 fill-amber-400" />
+                      <span>{rating} / 5</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'history' && (
+          <div>
+            {historyMovies.length === 0 ? (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <History className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">No viewing history recorded</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    Movies you interact with and watch trailers for will be logged here.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                {historyMovies.map((movie) => (
+                  <MovieCard
+                    key={movie.id}
+                    movie={movie}
+                    isWatchlisted={safeFavorites.includes(movie.id)}
+                    isLiked={safeLikes.includes(movie.id)}
+                    userRating={safeRatings[movie.id]}
+                    onSelect={onSelectMovie}
+                    onToggleWatchlist={onToggleWatchlist}
+                    onToggleLike={onToggleLike}
+                    onRate={onRateMovie}
+                    onPlayTrailer={onPlayTrailer}
+                    onWhyThisMovie={onWhyThisMovie}
+                    activeTheme={activeTheme}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
-
-const EmptyState: React.FC<{
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  buttonText: string;
-  onAction: () => void;
-}> = ({ icon, title, description, buttonText, onAction }) => (
-  <div className="p-12 text-center rounded-3xl bg-neutral-900/40 border border-white/5 space-y-4 max-w-md mx-auto my-8">
-    <div className="flex justify-center">{icon}</div>
-    <h3 className="text-lg font-bold text-white">{title}</h3>
-    <p className="text-xs text-neutral-400 leading-relaxed">{description}</p>
-    <button
-      onClick={onAction}
-      className="px-6 py-2.5 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-all cursor-pointer"
-    >
-      {buttonText}
-    </button>
-  </div>
-);

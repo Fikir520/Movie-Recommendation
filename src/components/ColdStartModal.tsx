@@ -1,21 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Sparkles,
   Check,
-  Star,
   ArrowRight,
-  ArrowLeft,
-  Film
+  ArrowLeft
 } from 'lucide-react';
 import { Movie, UserProfile } from '../types.js';
 import { ALL_GENRES } from '../data/movies.js';
-import { createUserProfile } from '../lib/api.js';
+import { updateProfile, createUserProfile } from '../lib/api.js';
 
 interface ColdStartModalProps {
   isOpen: boolean;
   onClose: () => void;
   allMovies: Movie[];
+  currentUser?: UserProfile | null;
   onComplete: (newProfile: UserProfile) => void;
 }
 
@@ -23,6 +22,7 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
   isOpen,
   onClose,
   allMovies,
+  currentUser,
   onComplete
 }) => {
   const [step, setStep] = useState<1 | 2>(1);
@@ -30,6 +30,21 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedMovieIds, setSelectedMovieIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setStep(1);
+      if (currentUser) {
+        setUsername(currentUser.name || currentUser.username || '');
+        setSelectedGenres(currentUser.preferredGenres || []);
+        setSelectedMovieIds(currentUser.selectedFavoriteMovieIds || currentUser.favorites || []);
+      } else {
+        setUsername('');
+        setSelectedGenres([]);
+        setSelectedMovieIds([]);
+      }
+    }
+  }, [isOpen, currentUser]);
 
   if (!isOpen) return null;
 
@@ -57,15 +72,25 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
-      const newProfile = await createUserProfile({
-        username: username.trim() || `MovieFan_${Math.floor(1000 + Math.random() * 9000)}`,
-        preferredGenres: selectedGenres,
-        selectedFavoriteMovieIds: selectedMovieIds
-      });
-      onComplete(newProfile);
+      if (currentUser && currentUser.id !== 'guest') {
+        const updated = await updateProfile({
+          userId: currentUser.id,
+          name: username.trim() || currentUser.name || currentUser.username,
+          preferredGenres: selectedGenres,
+          selectedFavoriteMovieIds: selectedMovieIds
+        });
+        onComplete(updated);
+      } else {
+        const newProfile = await createUserProfile({
+          username: username.trim() || `MovieFan_${Math.floor(1000 + Math.random() * 9000)}`,
+          preferredGenres: selectedGenres,
+          selectedFavoriteMovieIds: selectedMovieIds
+        });
+        onComplete(newProfile);
+      }
       onClose();
     } catch (err) {
-      console.error('Failed to create profile:', err);
+      console.error('Failed to configure taste profile:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -84,43 +109,43 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
       >
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+          className="absolute top-4 right-4 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Progress indicator */}
         <div className="flex items-center gap-2 mb-6">
-          <div className={`h-1.5 flex-1 rounded-full ${step >= 1 ? 'bg-violet-500' : 'bg-neutral-800'}`} />
-          <div className={`h-1.5 flex-1 rounded-full ${step >= 2 ? 'bg-violet-500' : 'bg-neutral-800'}`} />
+          <div className={`h-1.5 flex-1 rounded-full ${step >= 1 ? 'bg-amber-500' : 'bg-neutral-800'}`} />
+          <div className={`h-1.5 flex-1 rounded-full ${step >= 2 ? 'bg-amber-500' : 'bg-neutral-800'}`} />
         </div>
 
         {step === 1 && (
           <div className="space-y-6">
             <div>
-              <div className="flex items-center gap-2 text-violet-400 text-xs font-bold uppercase tracking-wider mb-1">
+              <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-1">
                 <Sparkles className="w-4 h-4" />
-                Step 1 of 2 — Personalized Onboarding
+                Step 1 of 2 — Genre Preferences
               </div>
-              <h3 className="text-2xl font-black text-white">
+              <h3 className="text-2xl font-black text-white font-serif">
                 What do you love to watch?
               </h3>
               <p className="text-sm text-neutral-400 mt-1">
-                Select 3 or more genres to kickstart your personalized AI recommendation engine.
+                Select 3 or more genres to calibrate your recommendation weights and discover tailored cinema.
               </p>
             </div>
 
-            {/* Optional Username Input */}
+            {/* Optional Profile Name Input */}
             <div>
               <label className="block text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-1.5">
-                Profile Name
+                Profile Display Name
               </label>
               <input
                 type="text"
                 placeholder="e.g. Jordan Cinephile"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-neutral-950 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500"
+                className="w-full bg-neutral-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
               />
             </div>
 
@@ -128,7 +153,7 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-neutral-400">
                 <span>Select at least 3 genres:</span>
-                <span className={selectedGenres.length >= 3 ? 'text-emerald-400 font-bold' : 'text-amber-400'}>
+                <span className={selectedGenres.length >= 3 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
                   {selectedGenres.length} selected {selectedGenres.length < 3 && `(pick ${3 - selectedGenres.length} more)`}
                 </span>
               </div>
@@ -139,10 +164,11 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
                   return (
                     <button
                       key={genre}
+                      type="button"
                       onClick={() => toggleGenre(genre)}
-                      className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ${
+                      className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-violet-600 border-violet-500 text-white shadow-md shadow-violet-950'
+                          ? 'bg-amber-500 border-amber-400 text-black shadow-md font-bold'
                           : 'bg-neutral-950 border-white/5 text-neutral-300 hover:border-white/20 hover:text-white'
                       }`}
                     >
@@ -157,11 +183,12 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
             {/* Next Step Button */}
             <div className="flex justify-end pt-4 border-t border-white/10">
               <button
+                type="button"
                 onClick={() => setStep(2)}
                 disabled={selectedGenres.length < 3}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg shadow-violet-950 transition-all"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-sm shadow-lg shadow-amber-400/20 transition-all cursor-pointer"
               >
-                <span>Continue to Favorite Movies</span>
+                <span>Continue to Seed Movies</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -171,15 +198,15 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
         {step === 2 && (
           <div className="space-y-6">
             <div>
-              <div className="flex items-center gap-2 text-violet-400 text-xs font-bold uppercase tracking-wider mb-1">
+              <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-1">
                 <Sparkles className="w-4 h-4" />
-                Step 2 of 2 — Seed Movies
+                Step 2 of 2 — Seed Movie Titles
               </div>
-              <h3 className="text-2xl font-black text-white">
+              <h3 className="text-2xl font-black text-white font-serif">
                 Pick 2 or more movies you enjoy
               </h3>
               <p className="text-sm text-neutral-400 mt-1">
-                We will compute TF-IDF cosine similarity against these titles to establish your initial taste vector.
+                We'll use TF-IDF content similarity and collaborative clustering on these picks to build your initial taste vector.
               </p>
             </div>
 
@@ -193,7 +220,7 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
                     onClick={() => toggleMovie(movie.id)}
                     className={`cursor-pointer rounded-xl overflow-hidden border transition-all relative ${
                       isSelected
-                        ? 'border-violet-500 ring-2 ring-violet-500 scale-95'
+                        ? 'border-amber-400 ring-2 ring-amber-400 scale-95'
                         : 'border-white/10 opacity-70 hover:opacity-100 hover:border-white/30'
                     }`}
                   >
@@ -209,8 +236,8 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
                         <div className="p-2 text-xs font-bold">{movie.title}</div>
                       )}
                       {isSelected && (
-                        <div className="absolute inset-0 bg-violet-600/40 flex items-center justify-center">
-                          <div className="p-1 rounded-full bg-white text-violet-900">
+                        <div className="absolute inset-0 bg-amber-500/40 flex items-center justify-center">
+                          <div className="p-1 rounded-full bg-black text-amber-400">
                             <Check className="w-4 h-4" />
                           </div>
                         </div>
@@ -227,27 +254,29 @@ export const ColdStartModal: React.FC<ColdStartModalProps> = ({
             {/* Action Buttons */}
             <div className="flex items-center justify-between pt-4 border-t border-white/10">
               <button
+                type="button"
                 onClick={() => setStep(1)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-neutral-400 hover:text-white text-xs font-semibold"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-neutral-400 hover:text-white text-xs font-semibold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
               </button>
 
               <button
+                type="button"
                 onClick={handleSubmit}
                 disabled={isSubmitting || selectedMovieIds.length < 1}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-xl transition-all"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-rose-500 to-violet-600 hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed text-black font-black text-sm shadow-xl transition-all cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Constructing Taste Vector...</span>
+                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                    <span>Calibrating Taste Vector...</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
-                    <span>Launch My Recommendations</span>
+                    <Sparkles className="w-4 h-4 text-black" />
+                    <span>Update My Recommendations</span>
                   </>
                 )}
               </button>
