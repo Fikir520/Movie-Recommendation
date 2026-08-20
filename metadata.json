@@ -1,0 +1,6 @@
+{
+  "name": "CineMatch AI - Movie Recommendation System",
+  "description": "A hybrid AI movie recommendation platform powered by TF-IDF, Cosine Similarity, Matrix Factorization, and Gemini explanation engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
