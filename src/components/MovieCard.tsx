@@ -1,191 +1,211 @@
 import React, { useState } from 'react';
-import { Star, Heart, ThumbsUp, Sparkles, Info, Clock, Check } from 'lucide-react';
-import { Movie, RecommendationScore } from '../types.js';
+import { Star, Plus, Check, Heart, Play, Info, Sparkles } from 'lucide-react';
+import { Movie } from '../types.js';
+import { GenreTheme, getGenreTheme } from '../lib/genreThemes.js';
 
 interface MovieCardProps {
   movie: Movie;
-  recScore?: RecommendationScore;
-  isFavorited?: boolean;
+  matchScore?: number; // 0 to 1
+  isWatchlisted?: boolean;
   isLiked?: boolean;
   userRating?: number;
-  onSelectMovie: (movie: Movie) => void;
-  onToggleFavorite: (movieId: string, e: React.MouseEvent) => void;
-  onToggleLike: (movieId: string, e: React.MouseEvent) => void;
-  onRateMovie: (movieId: string, rating: number, e: React.MouseEvent) => void;
-  onOpenWhyThisMovie?: (movie: Movie, e: React.MouseEvent) => void;
+  onSelect: (movie: Movie) => void;
+  onToggleWatchlist?: (movie: Movie) => void;
+  onToggleLike?: (movie: Movie) => void;
+  onRate?: (movie: Movie, rating: number) => void;
+  onPlayTrailer?: (movie: Movie) => void;
+  onWhyThisMovie?: (movie: Movie) => void;
+  priority?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  activeTheme?: GenreTheme;
 }
 
 export const MovieCard: React.FC<MovieCardProps> = ({
   movie,
-  recScore,
-  isFavorited = false,
+  matchScore,
+  isWatchlisted = false,
   isLiked = false,
   userRating,
-  onSelectMovie,
-  onToggleFavorite,
+  onSelect,
+  onToggleWatchlist,
   onToggleLike,
-  onRateMovie,
-  onOpenWhyThisMovie
+  onRate,
+  onPlayTrailer,
+  onWhyThisMovie,
+  size = 'md',
+  activeTheme
 }) => {
-  const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [imgError, setImgError] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
-  const matchPct = recScore ? recScore.matchPercentage : Math.round((movie.rating / 5) * 100);
+  const matchPercent = matchScore !== undefined && matchScore > 0 ? Math.round(matchScore * 100) : null;
+  const primaryGenre = movie.genres?.[0] || 'Drama';
+  const movieTheme = activeTheme || getGenreTheme(primaryGenre);
 
-  const getMatchColor = (pct: number) => {
-    if (pct >= 85) return 'bg-indigo-600 text-white font-bold font-mono shadow-sm';
-    if (pct >= 70) return 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 font-mono';
-    return 'bg-[#1a1a1a] text-gray-300 border border-white/10 font-mono';
+  const cardSizes = {
+    sm: 'w-[155px] sm:w-[175px] aspect-[2/3]',
+    md: 'w-[185px] sm:w-[215px] aspect-[2/3]',
+    lg: 'w-[225px] sm:w-[255px] aspect-[2/3]'
   };
+
+  // Fallback poster with elegant dark styling
+  const fallbackPoster = (
+    <div className="w-full h-full bg-gradient-to-br from-neutral-800 via-neutral-900 to-black flex flex-col justify-end p-4 border border-white/5">
+      <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-1">
+        {primaryGenre}
+      </div>
+      <div className="text-sm font-black text-white line-clamp-2 leading-tight">
+        {movie.title}
+      </div>
+      <div className="text-xs text-neutral-400 mt-2 flex items-center justify-between">
+        <span>{movie.releaseYear}</span>
+        <span className="flex items-center gap-1 text-amber-400 font-bold">
+          <Star className="w-3 h-3 fill-current" />
+          {(movie.rating || 0).toFixed(1)}
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <div
       id={`movie-card-${movie.id}`}
-      onClick={() => onSelectMovie(movie)}
-      className="group relative bg-[#111] hover:bg-[#161616] rounded-xl overflow-hidden border border-white/5 hover:border-white/20 transition-all duration-200 hover:shadow-2xl hover:shadow-black/80 flex flex-col cursor-pointer"
+      className={`group relative flex-shrink-0 rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 transform-gpu hover:-translate-y-2 hover:shadow-2xl bg-neutral-900 border border-white/10 ${movieTheme.cardBorderAccent} ${cardSizes[size]}`}
+      onClick={() => onSelect(movie)}
+      style={{
+        boxShadow: '0 10px 30px -10px rgba(0, 0, 0, 0.5)'
+      }}
     >
       {/* Poster Image Container */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#050505]">
-        <img
-          src={imgError ? 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80' : movie.posterUrl}
-          alt={movie.title}
-          onError={() => setImgError(true)}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-          loading="lazy"
-        />
+      <div className="relative w-full h-full">
+        {!imageError && movie.posterUrl ? (
+          <img
+            src={movie.posterUrl}
+            alt={movie.title}
+            loading="lazy"
+            onError={() => setImageError(true)}
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          fallbackPoster
+        )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-[#050505]/20 to-transparent opacity-85 group-hover:opacity-60 transition-opacity" />
-
-        {/* Top Badges */}
-        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 pointer-events-none">
-          {/* Match Score Badge */}
-          {recScore ? (
-            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md backdrop-blur-md ${getMatchColor(matchPct)}`}>
-              {matchPct}% Match
-            </span>
+        {/* Top Badges (Match Score / TMDB Rating / User Star) */}
+        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none z-10">
+          {matchPercent !== null ? (
+            <div
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-black tracking-tight shadow-lg backdrop-blur-md border ${
+                matchPercent >= 85
+                  ? 'bg-emerald-600/90 text-white border-emerald-400/30'
+                  : matchPercent >= 70
+                  ? 'bg-indigo-600/90 text-white border-indigo-400/30'
+                  : 'bg-neutral-800/90 text-neutral-200 border-white/15'
+              }`}
+            >
+              {matchPercent}% Match
+            </div>
           ) : (
-            <span className="px-2 py-0.5 text-[10px] font-medium rounded-md bg-black/70 backdrop-blur-md text-yellow-400 border border-white/10 flex items-center gap-1">
-              <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-              {movie.rating.toFixed(1)}
-            </span>
+            <div className="flex items-center gap-1 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-full text-[11px] font-bold text-amber-400 border border-white/10 shadow-md">
+              <Star className="w-3 h-3 fill-current" />
+              <span>{(movie.rating || 0).toFixed(1)}</span>
+            </div>
           )}
 
-          {/* Quick Action Buttons */}
-          <div className="flex items-center gap-1 pointer-events-auto">
-            <button
-              id={`fav-btn-${movie.id}`}
-              title={isFavorited ? 'Remove from Watchlist' : 'Add to Watchlist'}
-              onClick={(e) => onToggleFavorite(movie.id, e)}
-              className={`p-1.5 rounded-full backdrop-blur-md transition-all ${
-                isFavorited
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-950/60 scale-105'
-                  : 'bg-black/70 text-gray-300 hover:text-white hover:bg-black/90 border border-white/10'
-              }`}
-            >
-              <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-current' : ''}`} />
-            </button>
-            <button
-              id={`like-btn-${movie.id}`}
-              title={isLiked ? 'Liked' : 'Like'}
-              onClick={(e) => onToggleLike(movie.id, e)}
-              className={`p-1.5 rounded-full backdrop-blur-md transition-all ${
-                isLiked
-                  ? 'bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-950/60 scale-105'
-                  : 'bg-black/70 text-gray-300 hover:text-white hover:bg-black/90 border border-white/10'
-              }`}
-            >
-              <ThumbsUp className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-            </button>
-          </div>
+          {userRating && (
+            <div className="flex items-center gap-1 bg-amber-500 text-black px-2 py-0.5 rounded-full text-[10px] font-black shadow-md">
+              <Star className="w-2.5 h-2.5 fill-current" />
+              <span>{userRating}★</span>
+            </div>
+          )}
         </div>
 
-        {/* Floating "Why this movie?" trigger */}
-        {onOpenWhyThisMovie && (
-          <button
-            id={`why-btn-${movie.id}`}
-            onClick={(e) => onOpenWhyThisMovie(movie, e)}
-            className="absolute bottom-2.5 left-2.5 right-2.5 py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all duration-150 transform translate-y-1 group-hover:translate-y-0 shadow-lg shadow-indigo-950/60"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-white" />
-            Why this movie?
-          </button>
-        )}
-      </div>
-
-      {/* Card Content & Info */}
-      <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-        <div>
-          <div className="flex items-start justify-between gap-1">
-            <h3 className="font-semibold text-xs text-white line-clamp-1 group-hover:text-indigo-400 transition-colors">
+        {/* Hover Action Overlay */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3.5 z-20">
+          <div className="transform translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
+            {/* Title & Metadata */}
+            <h4 className="font-extrabold text-white text-sm leading-snug line-clamp-1 mb-1">
               {movie.title}
-            </h3>
-            <span className="text-[10px] text-gray-400 font-mono flex-shrink-0">{movie.releaseYear}</span>
-          </div>
+            </h4>
 
-          {/* Genres Chips */}
-          <div className="flex flex-wrap gap-1 mt-1.5">
-            {movie.genres.slice(0, 2).map((g) => (
-              <span
-                key={g}
-                className="px-1.5 py-0.5 text-[9px] font-medium rounded bg-[#1a1a1a] text-gray-300 border border-white/5"
-              >
-                {g}
+            <div className="flex items-center gap-2 text-[11px] text-neutral-300 mb-3">
+              <span>{movie.releaseYear}</span>
+              <span>•</span>
+              <span>{movie.duration}m</span>
+              <span>•</span>
+              <span className="text-neutral-300 font-medium truncate max-w-[70px]">
+                {primaryGenre}
               </span>
-            ))}
-            {movie.genres.length > 2 && (
-              <span className="text-[9px] text-gray-500 self-center">+{movie.genres.length - 2}</span>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {/* Algorithmic / Recommendation snippet if provided */}
-        {recScore?.explanation && (
-          <p className="text-[10px] text-gray-400 line-clamp-2 leading-relaxed bg-[#0a0a0a] p-1.5 rounded border border-white/5">
-            {recScore.explanation}
-          </p>
-        )}
-
-        {/* Bottom Interactive Rating & Duration */}
-        <div className="pt-2 border-t border-white/5 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
-          {/* 5-Star Interactive Rating Widget */}
-          <div className="flex items-center gap-0.5">
-            {[1, 2, 3, 4, 5].map((star) => {
-              const activeVal = hoverRating !== null ? hoverRating : (userRating || 0);
-              const isFilled = star <= activeVal;
-              return (
+            {/* Interactive Action Bar */}
+            <div
+              className="flex items-center justify-between gap-1 pt-2 border-t border-white/15"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-1.5">
+                {/* Play Trailer */}
                 <button
-                  key={star}
-                  id={`rate-${movie.id}-star-${star}`}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(null)}
-                  onClick={(e) => onRateMovie(movie.id, star, e)}
-                  title={`Rate ${star} star${star > 1 ? 's' : ''}`}
-                  className="p-0.5 text-gray-700 hover:scale-125 transition-transform"
+                  id={`play-trailer-card-${movie.id}`}
+                  onClick={() => onPlayTrailer?.(movie)}
+                  className="p-2 rounded-full bg-white text-black hover:bg-neutral-200 transition-all shadow-md hover:scale-110 active:scale-95 cursor-pointer"
+                  title="Watch Trailer"
                 >
-                  <Star
-                    className={`w-3 h-3 ${
-                      isFilled
-                        ? userRating && hoverRating === null
-                          ? 'text-yellow-500 fill-yellow-500'
-                          : 'text-yellow-400 fill-yellow-400'
-                        : 'text-gray-700'
-                    }`}
-                  />
+                  <Play className="w-3.5 h-3.5 fill-current" />
                 </button>
-              );
-            })}
-            {userRating ? (
-              <span className="text-[10px] font-bold text-yellow-400 font-mono ml-1">{userRating}★</span>
-            ) : (
-              <span className="text-[10px] text-gray-500 ml-1">Rate</span>
-            )}
-          </div>
 
-          {/* Director or Duration */}
-          <div className="text-[10px] text-gray-500 flex items-center gap-1 font-mono">
-            <Clock className="w-3 h-3 text-gray-600" />
-            {movie.duration}m
+                {/* Watchlist toggle */}
+                <button
+                  id={`watchlist-card-${movie.id}`}
+                  onClick={() => onToggleWatchlist?.(movie)}
+                  className={`p-2 rounded-full border transition-all hover:scale-110 active:scale-95 cursor-pointer ${
+                    isWatchlisted
+                      ? 'bg-emerald-600 border-emerald-500 text-white shadow-md'
+                      : 'bg-black/60 border-white/20 text-neutral-200 hover:border-white hover:text-white'
+                  }`}
+                  title={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+                >
+                  {isWatchlisted ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                </button>
+
+                {/* Like toggle */}
+                <button
+                  id={`like-card-${movie.id}`}
+                  onClick={() => onToggleLike?.(movie)}
+                  className={`p-2 rounded-full border transition-all hover:scale-110 active:scale-95 cursor-pointer ${
+                    isLiked
+                      ? 'bg-red-500/30 border-red-500 text-red-400 shadow-md'
+                      : 'bg-black/60 border-white/20 text-neutral-200 hover:border-red-400 hover:text-red-400'
+                  }`}
+                  title={isLiked ? 'Liked' : 'Like Movie'}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current' : ''}`} />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {/* Why This Movie Recommendation trigger */}
+                {onWhyThisMovie && (
+                  <button
+                    id={`why-movie-card-${movie.id}`}
+                    onClick={() => onWhyThisMovie(movie)}
+                    className="p-2 rounded-full bg-black/60 border border-white/20 text-amber-300 hover:text-amber-200 hover:border-amber-400/50 transition-all hover:scale-110 cursor-pointer"
+                    title="Why CineMatch recommended this"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {/* View Details modal */}
+                <button
+                  id={`info-card-${movie.id}`}
+                  onClick={() => onSelect(movie)}
+                  className="p-2 rounded-full bg-black/60 border border-white/20 text-neutral-300 hover:text-white hover:border-white transition-all hover:scale-110 cursor-pointer"
+                  title="View Full Details"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

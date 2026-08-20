@@ -1,513 +1,514 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Navbar } from './components/Navbar.js';
-import { HeroSection } from './components/HeroSection.js';
-import { MovieCard } from './components/MovieCard.js';
-import { MovieDetailModal } from './components/MovieDetailModal.js';
-import { WhyThisMovieModal } from './components/WhyThisMovieModal.js';
-import { RecommendationView } from './components/RecommendationView.js';
-import { UserPreferencesModal } from './components/UserPreferencesModal.js';
-import { NewUserModal } from './components/NewUserModal.js';
-import { AlgorithmLab } from './components/AlgorithmLab.js';
-import { EvaluationDashboard } from './components/EvaluationDashboard.js';
-import { WatchlistFavoritesView } from './components/WatchlistFavoritesView.js';
-import { SearchFilterView } from './components/SearchFilterView.js';
+import {
+  Sparkles,
+  Film,
+  Clapperboard,
+  Heart,
+  Star,
+  Info,
+  Layers,
+  ArrowRight,
+  Sliders,
+  Compass,
+  Cpu
+} from 'lucide-react';
+import { Movie, UserProfile, RecommendationScore } from './types.js';
 import {
   fetchMovies,
   fetchUserProfiles,
   fetchUserProfile,
   fetchRecommendations,
-  submitRating,
   toggleFavorite,
   toggleLike,
-  updateUserPreferences,
-  createUserProfile
+  submitRating
 } from './lib/api.js';
-import { Movie, UserProfile, RecommendationScore } from './types.js';
-import { Sparkles, TrendingUp, Award, Film, Sliders, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { MOVIES_DATABASE } from './data/movies.js';
+import { Navbar } from './components/Navbar.js';
+import { HeroBanner } from './components/HeroBanner.js';
+import { MovieRow } from './components/MovieRow.js';
+import { MovieDetailModal } from './components/MovieDetailModal.js';
+import { TrailerModal } from './components/TrailerModal.js';
+import { DiscoverView } from './components/DiscoverView.js';
+import { RecommendationsView } from './components/RecommendationsView.js';
+import { MyListView } from './components/MyListView.js';
+import { AlgorithmLabView } from './components/AlgorithmLabView.js';
+import { ColdStartModal } from './components/ColdStartModal.js';
+import { WhyThisMovieModal } from './components/WhyThisMovieModal.js';
+import { AtmosphericBackground } from './components/AtmosphericBackground.js';
+import { getGenreTheme } from './lib/genreThemes.js';
 
-export const App: React.FC = () => {
-  // Navigation State
-  const [activeTab, setActiveTab] = useState<'home' | 'movies' | 'recommendations' | 'favorites' | 'lab' | 'evaluation'>('home');
-  const [searchQuery, setSearchQuery] = useState('');
-
-  // Data State
-  const [movies, setMovies] = useState<Movie[]>([]);
+export function App() {
+  const [currentTab, setCurrentTab] = useState<'home' | 'discover' | 'recommendations' | 'mylist' | 'lab'>('home');
+  const [allMovies, setAllMovies] = useState<Movie[]>(MOVIES_DATABASE);
   const [availableUsers, setAvailableUsers] = useState<UserProfile[]>([]);
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [recommendations, setRecommendations] = useState<RecommendationScore[]>([]);
-  const [isColdStart, setIsColdStart] = useState<boolean>(false);
-  const [effectiveWeights, setEffectiveWeights] = useState<{ contentWeight: number; collaborativeWeight: number }>({
-    contentWeight: 0.6,
-    collaborativeWeight: 0.4
+  const [currentUser, setCurrentUser] = useState<UserProfile>({
+    id: 'user_scifi_nolan',
+    username: 'alex_quantum',
+    email: 'alex.quantum@cinematch.ai',
+    preferredGenres: ['Science Fiction', 'Adventure', 'Mystery'],
+    selectedFavoriteMovieIds: ['m1', 'm2', 'm4'],
+    ratings: { m1: 5, m2: 5, m4: 5, m5: 5, m23: 5 },
+    favorites: ['m1', 'm2', 'm4'],
+    likes: ['m1', 'm2', 'm3', 'm4', 'm5', 'm23'],
+    watchHistory: ['m1', 'm2', 'm3', 'm4', 'm5', 'm23'],
+    isNewUser: false
   });
 
-  // Filters State
-  const [filterWatched, setFilterWatched] = useState<boolean>(true);
-  const [selectedGenre, setSelectedGenre] = useState<string>('All');
-  const [customWeights, setCustomWeights] = useState<{ contentW?: number; collabW?: number }>({});
+  const [topRecommendations, setTopRecommendations] = useState<RecommendationScore[]>([]);
+  const [heroMovie, setHeroMovie] = useState<Movie>(MOVIES_DATABASE[0]);
+  const [selectedMovieForModal, setSelectedMovieForModal] = useState<Movie | null>(null);
+  const [whyMovieForModal, setWhyMovieForModal] = useState<Movie | null>(null);
+  const [trailerMovie, setTrailerMovie] = useState<Movie | null>(null);
+  const [isColdStartOpen, setIsColdStartOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Modals State
-  const [selectedMovieForDetails, setSelectedMovieForDetails] = useState<Movie | null>(null);
-  const [selectedMovieForWhy, setSelectedMovieForWhy] = useState<Movie | null>(null);
-  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
-  const [showNewUserModal, setShowNewUserModal] = useState(false);
-
-  // Notification Toast State
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
-  };
-
-  // Initial Data Fetch
+  // 1. Initial Load: Movies, Users, Recommendations
   useEffect(() => {
-    Promise.all([fetchMovies(), fetchUserProfiles()]).then(([moviesData, usersData]) => {
-      setMovies(moviesData);
-      setAvailableUsers(usersData);
-      if (usersData.length > 0) {
-        // Load default user (Alex Nolan / Sci-Fi)
-        fetchUserProfile(usersData[0].id).then(setCurrentUser).catch(console.error);
+    async function init() {
+      setIsLoading(true);
+      try {
+        const [moviesData, usersData] = await Promise.all([
+          fetchMovies().catch(() => MOVIES_DATABASE),
+          fetchUserProfiles().catch(() => [])
+        ]);
+
+        if (moviesData && moviesData.length > 0) {
+          setAllMovies(moviesData);
+        }
+        if (usersData && usersData.length > 0) {
+          setAvailableUsers(usersData);
+          setCurrentUser(usersData[0]);
+        }
+      } catch (err) {
+        console.error('Initial data fetch failed, using fallbacks:', err);
+      } finally {
+        setIsLoading(false);
       }
-    }).catch(console.error);
+    }
+    init();
   }, []);
 
-  // Reload Recommendations when user or weights or filters change
-  const reloadRecommendations = async (user: UserProfile, weights = customWeights, genre = selectedGenre, hideWatched = filterWatched) => {
-    try {
-      const recsRes = await fetchRecommendations(user.id, {
-        contentWeight: weights.contentW,
-        collaborativeWeight: weights.collabW,
-        limit: 16,
-        filterWatched: hideWatched,
-        genre: genre !== 'All' ? genre : undefined
-      });
-      setRecommendations(recsRes.recommendations);
-      setIsColdStart(recsRes.isColdStart);
-      setEffectiveWeights(recsRes.effectiveWeights);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
+  // 2. Refresh Recommendations when user changes
   useEffect(() => {
-    if (currentUser) {
-      reloadRecommendations(currentUser, customWeights, selectedGenre, filterWatched);
+    if (currentUser?.id) {
+      fetchRecommendations(currentUser.id, { limit: 24 })
+        .then((res) => {
+          setTopRecommendations(res.recommendations);
+          if (res.recommendations.length > 0) {
+            setHeroMovie(res.recommendations[0].movie);
+          } else {
+            setHeroMovie(allMovies[0] || MOVIES_DATABASE[0]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load user recommendations:', err);
+        });
     }
-  }, [currentUser?.id, customWeights, selectedGenre, filterWatched]);
+  }, [currentUser?.id, allMovies]);
 
-  // Handle User Switching
-  const handleSelectUser = async (user: UserProfile) => {
+  // Derive active Genre Theme
+  const activeGenreName = useMemo(() => {
+    if (selectedGenre) return selectedGenre;
+    if (currentTab === 'home' && heroMovie?.genres?.[0]) return heroMovie.genres[0];
+    if (currentUser?.preferredGenres?.[0]) return currentUser.preferredGenres[0];
+    return 'Science Fiction';
+  }, [selectedGenre, currentTab, heroMovie, currentUser]);
+
+  const activeTheme = useMemo(() => {
+    return getGenreTheme(activeGenreName);
+  }, [activeGenreName]);
+
+  // Actions
+  const handleToggleWatchlist = async (movie: Movie) => {
     try {
-      const fullUser = await fetchUserProfile(user.id);
-      setCurrentUser(fullUser);
-      showToast(`Switched active persona to ${fullUser.username}`);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // Handle Rating Submission
-  const handleRateMovie = async (movieId: string, rating: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    if (!currentUser) return;
-
-    try {
-      const res = await submitRating(currentUser.id, movieId, rating);
-      const updatedUser: UserProfile = {
-        ...currentUser,
-        ratings: res.ratings,
-        watchHistory: currentUser.watchHistory.includes(movieId) ? currentUser.watchHistory : [...currentUser.watchHistory, movieId],
-        isNewUser: false
-      };
-      setCurrentUser(updatedUser);
-      showToast(`Rated ${rating}★ — fine-tuned Matrix Factorization vector!`);
-      reloadRecommendations(updatedUser);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // Handle Favorite Toggle
-  const handleToggleFavorite = async (movieId: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    if (!currentUser) return;
-
-    try {
-      const res = await toggleFavorite(currentUser.id, movieId);
-      const updatedUser: UserProfile = {
-        ...currentUser,
+      const res = await toggleFavorite(currentUser.id, movie.id);
+      setCurrentUser((prev) => ({
+        ...prev,
         favorites: res.favorites
-      };
-      setCurrentUser(updatedUser);
-      showToast(res.isFavorited ? 'Added to Watchlist' : 'Removed from Watchlist');
-      reloadRecommendations(updatedUser);
+      }));
     } catch (err) {
-      console.error(err);
+      console.error('Toggle watchlist failed:', err);
     }
   };
 
-  // Handle Like Toggle
-  const handleToggleLike = async (movieId: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    if (!currentUser) return;
-
+  const handleToggleLike = async (movie: Movie) => {
     try {
-      const res = await toggleLike(currentUser.id, movieId);
-      const updatedUser: UserProfile = {
-        ...currentUser,
+      const res = await toggleLike(currentUser.id, movie.id);
+      setCurrentUser((prev) => ({
+        ...prev,
         likes: res.likes
-      };
-      setCurrentUser(updatedUser);
-      showToast(res.isLiked ? 'Marked as Liked' : 'Removed Like');
-      reloadRecommendations(updatedUser);
+      }));
     } catch (err) {
-      console.error(err);
+      console.error('Toggle like failed:', err);
     }
   };
 
-  // Handle Preferences Save
-  const handleSavePreferences = async (genres: string[], favoriteMovieIds: string[]) => {
-    if (!currentUser) return;
+  const handleRateMovie = async (movie: Movie, rating: number) => {
     try {
-      const updated = await updateUserPreferences({
-        userId: currentUser.id,
-        preferredGenres: genres,
-        selectedFavoriteMovieIds: favoriteMovieIds
-      });
-      setCurrentUser(updated);
-      showToast('Taste preferences updated & re-indexed!');
-      reloadRecommendations(updated);
+      const res = await submitRating(currentUser.id, movie.id, rating);
+      setCurrentUser((prev) => ({
+        ...prev,
+        ratings: res.ratings
+      }));
     } catch (err) {
-      console.error(err);
+      console.error('Submit rating failed:', err);
     }
   };
 
-  // Handle New User Creation
-  const handleCreateUser = async (username: string, preferredGenres: string[], selectedFavoriteMovieIds: string[]) => {
+  const handleSwitchUser = async (userId: string) => {
     try {
-      const newUser = await createUserProfile({
-        username,
-        preferredGenres,
-        selectedFavoriteMovieIds
-      });
-      setAvailableUsers((prev) => [...prev, newUser]);
-      setCurrentUser(newUser);
-      showToast(`Welcome ${newUser.username}! Cold-start engine active.`);
-      setActiveTab('recommendations');
-      reloadRecommendations(newUser);
+      const user = await fetchUserProfile(userId);
+      setCurrentUser(user);
     } catch (err) {
-      console.error(err);
+      console.error('Failed to switch user:', err);
     }
   };
 
-  // Search Navigation Submit
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      setActiveTab('movies');
+  const handleCompleteColdStart = (newProfile: UserProfile) => {
+    setCurrentUser(newProfile);
+    setAvailableUsers((prev) => [...prev, newProfile]);
+    setCurrentTab('recommendations');
+  };
+
+  const handleSelectGenreFilter = (genre: string | null) => {
+    setSelectedGenre(genre);
+    if (genre && currentTab !== 'discover') {
+      setCurrentTab('discover');
     }
   };
 
-  // Unique genres for filters
-  const allGenres = useMemo(() => {
-    const set = new Set<string>();
-    movies.forEach((m) => m.genres.forEach((g) => set.add(g)));
-    return Array.from(set).sort();
-  }, [movies]);
+  // Curated Row Datasets
+  const safePreferredGenres = currentUser?.preferredGenres || ['Science Fiction', 'Adventure'];
+  const userFavorites = currentUser?.favorites || [];
+  const userLikes = currentUser?.likes || [];
+  const userRatings = currentUser?.ratings || {};
 
-  if (!currentUser || movies.length === 0) {
-    return (
-      <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center text-white space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 p-0.5 animate-pulse">
-          <div className="w-full h-full bg-[#050505] rounded-[14px] flex items-center justify-center">
-            <Film className="w-6 h-6 text-indigo-400" />
-          </div>
-        </div>
-        <p className="text-sm text-gray-400 font-mono">Initializing CineMatch AI Recommendation Matrices...</p>
-      </div>
-    );
-  }
+  const trendingMovies = useMemo(
+    () => [...allMovies].sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 18),
+    [allMovies]
+  );
+  
+  const topRatedMovies = useMemo(
+    () => [...allMovies].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 18),
+    [allMovies]
+  );
 
-  // Top Recommendation for Hero spotlight
-  const topRec = recommendations.length > 0 ? recommendations[0] : undefined;
-  const featuredMovie = topRec ? topRec.movie : movies[0];
+  const primaryGenreMovies = useMemo(
+    () =>
+      allMovies.filter((m) =>
+        safePreferredGenres[0]
+          ? (m.genres || []).includes(safePreferredGenres[0])
+          : (m.genres || []).includes('Science Fiction')
+      ),
+    [allMovies, safePreferredGenres]
+  );
+
+  const secondaryGenreMovies = useMemo(
+    () =>
+      allMovies.filter((m) =>
+        safePreferredGenres[1]
+          ? (m.genres || []).includes(safePreferredGenres[1])
+          : (m.genres || []).includes('Drama')
+      ),
+    [allMovies, safePreferredGenres]
+  );
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white flex flex-col selection:bg-indigo-500 selection:text-white font-sans">
-      
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#111] border border-indigo-500/40 text-indigo-300 text-xs font-semibold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          {toastMessage}
-        </div>
-      )}
+    <div className="min-h-screen bg-[#070709] text-neutral-100 font-sans selection:bg-amber-400 selection:text-black flex flex-col relative overflow-x-hidden">
+      {/* Dynamic Atmospheric Canvas Background */}
+      <AtmosphericBackground theme={activeTheme} />
 
-      {/* Navigation Bar */}
+      {/* Top Navigation */}
       <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        currentTab={currentTab}
+        onSelectTab={(tab) => {
+          setCurrentTab(tab);
+          if (tab !== 'discover') setSelectedGenre(null);
+        }}
         currentUser={currentUser}
         availableUsers={availableUsers}
-        onSelectUser={handleSelectUser}
-        onOpenPreferences={() => setShowPreferencesModal(true)}
-        onOpenNewUserModal={() => setShowNewUserModal(true)}
+        onSwitchUser={handleSwitchUser}
+        onOpenColdStart={() => setIsColdStartOpen(true)}
         searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        onSearchSubmit={handleSearchSubmit}
+        onSearchChange={setSearchQuery}
+        onOpenSearch={() => setCurrentTab('discover')}
+        activeTheme={activeTheme}
+        selectedGenre={selectedGenre}
+        onClearGenre={() => setSelectedGenre(null)}
       />
 
-      {/* Main App Content View Switcher */}
-      <main className="flex-1 pb-16">
-        
-        {/* ================= VIEW 1: HOME VIEW ================= */}
-        {activeTab === 'home' && (
-          <div className="space-y-12">
-            
-            {/* Cinematic Hero */}
-            <HeroSection
-              featuredMovie={featuredMovie}
-              topRecommendation={topRec}
-              onOpenDetails={(m) => setSelectedMovieForDetails(m)}
-              onOpenWhyThisMovie={(m) => setSelectedMovieForWhy(m)}
-              onNavigateRecommendations={() => setActiveTab('recommendations')}
-              isFavorited={currentUser.favorites.includes(featuredMovie.id)}
-              onToggleFavorite={(mId) => handleToggleFavorite(mId)}
+      {/* Main Content Area */}
+      <main className="flex-1 relative z-10">
+        {currentTab === 'home' && (
+          <div className="space-y-6 pb-20">
+            {/* Cinematic Hero Banner */}
+            {heroMovie && (
+              <HeroBanner
+                movie={heroMovie}
+                matchScore={topRecommendations[0]?.finalScore || 0.96}
+                isWatchlisted={userFavorites.includes(heroMovie.id)}
+                isLiked={userLikes.includes(heroMovie.id)}
+                onSelect={(m) => setSelectedMovieForModal(m)}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                explanationSnippet={
+                  topRecommendations[0]?.explanationSnippet ||
+                  `Personalized selection based on your taste in ${safePreferredGenres.join(' & ')} cinema.`
+                }
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 1: Top Picks For You (Hybrid Recommendation Stream) */}
+            {topRecommendations.length > 0 && (
+              <MovieRow
+                title={`Top Recommendations For ${currentUser?.username || 'You'}`}
+                subtitle="Personalized matching based on your taste profile and history"
+                badge="Curated Picks"
+                movies={topRecommendations}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 2: Trending Blockbusters */}
+            <MovieRow
+              title="Trending Masterpieces"
+              subtitle="Popular films captivating audiences worldwide"
+              movies={trendingMovies}
+              userFavorites={userFavorites}
+              userLikes={userLikes}
+              userRatings={userRatings}
+              onSelectMovie={(m) => setSelectedMovieForModal(m)}
+              onToggleWatchlist={handleToggleWatchlist}
+              onToggleLike={handleToggleLike}
+              onRateMovie={handleRateMovie}
+              onPlayTrailer={(m) => setTrailerMovie(m)}
+              onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+              activeTheme={activeTheme}
             />
 
-            {/* Section: Personalized For You Carousel */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-indigo-400" />
-                    Top Recommendations For You
-                  </h2>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Calculated using Hybrid Engine ({Math.round(effectiveWeights.contentWeight * 100)}% Content TF-IDF + {Math.round(effectiveWeights.collaborativeWeight * 100)}% Matrix Factorization)
+            {/* Row 3: Primary Genre Row */}
+            {primaryGenreMovies.length > 0 && (
+              <MovieRow
+                title={`Because You Enjoy ${safePreferredGenres[0] || 'Science Fiction'}`}
+                subtitle={`Top-rated cinematic journeys in ${safePreferredGenres[0] || 'Science Fiction'}`}
+                movies={primaryGenreMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 4: Secondary Genre Row */}
+            {secondaryGenreMovies.length > 0 && (
+              <MovieRow
+                title={`Curated in ${safePreferredGenres[1] || 'Drama'}`}
+                subtitle="Unforgettable storytelling and performances"
+                movies={secondaryGenreMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 5: Critically Acclaimed & Top Rated */}
+            <MovieRow
+              title="Critically Acclaimed & Essential Cinema"
+              subtitle="Highest community rated films on CineMatch"
+              movies={topRatedMovies}
+              userFavorites={userFavorites}
+              userLikes={userLikes}
+              userRatings={userRatings}
+              onSelectMovie={(m) => setSelectedMovieForModal(m)}
+              onToggleWatchlist={handleToggleWatchlist}
+              onToggleLike={handleToggleLike}
+              onRateMovie={handleRateMovie}
+              onPlayTrailer={(m) => setTrailerMovie(m)}
+              onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+              activeTheme={activeTheme}
+            />
+
+            {/* Subtle Footer CTA for Technical Lab */}
+            <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-8">
+              <div className="p-8 rounded-3xl bg-neutral-900/60 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-6 backdrop-blur-md shadow-2xl">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-neutral-400 text-xs font-bold uppercase tracking-wider">
+                    <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Algorithmic Architecture</span>
+                  </div>
+                  <h3 className="text-xl sm:text-2xl font-black text-white font-serif">
+                    Explore the AI Algorithm & Analytics Lab
+                  </h3>
+                  <p className="text-xs text-neutral-400 max-w-xl leading-relaxed">
+                    Inspect the TF-IDF feature vectors, SVD latent matrices, interactive weights simulator, and Gemini grounded prompts.
                   </p>
                 </div>
                 <button
-                  onClick={() => setActiveTab('recommendations')}
-                  className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+                  id="home-open-lab-btn"
+                  onClick={() => setCurrentTab('lab')}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-extrabold text-xs shadow-xl whitespace-nowrap transition-all hover:bg-neutral-200 cursor-pointer"
                 >
-                  View All ({recommendations.length}) <ChevronRight className="w-4 h-4" />
+                  <span>Open Algorithm Lab</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                {recommendations.slice(0, 8).map((rec) => (
-                  <MovieCard
-                    key={rec.movieId}
-                    movie={rec.movie}
-                    recScore={rec}
-                    isFavorited={currentUser.favorites.includes(rec.movieId)}
-                    isLiked={currentUser.likes.includes(rec.movieId)}
-                    userRating={currentUser.ratings[rec.movieId]}
-                    onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-                    onToggleFavorite={(mId, e) => handleToggleFavorite(mId, e)}
-                    onToggleLike={(mId, e) => handleToggleLike(mId, e)}
-                    onRateMovie={(mId, r, e) => handleRateMovie(mId, r, e)}
-                    onOpenWhyThisMovie={(m, e) => {
-                      if (e) e.stopPropagation();
-                      setSelectedMovieForWhy(m);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* Section: Trending & Highest Rated Classics */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
-                    <Award className="w-5 h-5 text-indigo-400" />
-                    Critical Masterpieces & Highest Rated
-                  </h2>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    All-time highest rated films across global viewer ratings
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('movies')}
-                  className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
-                >
-                  Browse Catalog ({movies.length}) <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                {[...movies]
-                  .sort((a, b) => b.rating - a.rating)
-                  .slice(0, 4)
-                  .map((movie) => (
-                    <MovieCard
-                      key={movie.id}
-                      movie={movie}
-                      isFavorited={currentUser.favorites.includes(movie.id)}
-                      isLiked={currentUser.likes.includes(movie.id)}
-                      userRating={currentUser.ratings[movie.id]}
-                      onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-                      onToggleFavorite={(mId, e) => handleToggleFavorite(mId, e)}
-                      onToggleLike={(mId, e) => handleToggleLike(mId, e)}
-                      onRateMovie={(mId, r, e) => handleRateMovie(mId, r, e)}
-                      onOpenWhyThisMovie={(m, e) => {
-                        if (e) e.stopPropagation();
-                        setSelectedMovieForWhy(m);
-                      }}
-                    />
-                  ))}
-              </div>
-            </section>
-
+            </div>
           </div>
         )}
 
-        {/* ================= VIEW 2: FULL CATALOG & SEARCH ================= */}
-        {activeTab === 'movies' && (
-          <SearchFilterView
-            movies={movies}
-            currentUser={currentUser}
-            initialQuery={searchQuery}
-            onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-            onToggleFavorite={(mId, e) => handleToggleFavorite(mId, e)}
-            onToggleLike={(mId, e) => handleToggleLike(mId, e)}
-            onRateMovie={(mId, r, e) => handleRateMovie(mId, r, e)}
-            onOpenWhyThisMovie={(m, e) => {
-              if (e) e.stopPropagation();
-              setSelectedMovieForWhy(m);
-            }}
-          />
-        )}
-
-        {/* ================= VIEW 3: RECOMMENDATIONS VIEW ================= */}
-        {activeTab === 'recommendations' && (
-          <RecommendationView
-            recommendations={recommendations}
-            isColdStart={isColdStart}
-            effectiveWeights={effectiveWeights}
-            currentUser={currentUser}
-            allMovies={movies}
-            genres={allGenres}
+        {currentTab === 'discover' && (
+          <DiscoverView
+            allMovies={allMovies}
+            userFavorites={currentUser?.favorites || []}
+            userLikes={currentUser?.likes || []}
+            userRatings={currentUser?.ratings || {}}
+            onSelectMovie={(m) => setSelectedMovieForModal(m)}
+            onToggleWatchlist={handleToggleWatchlist}
+            onToggleLike={handleToggleLike}
+            onRateMovie={handleRateMovie}
+            onPlayTrailer={(m) => setTrailerMovie(m)}
+            onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+            initialSearchQuery={searchQuery}
             selectedGenre={selectedGenre}
-            setSelectedGenre={setSelectedGenre}
-            filterWatched={filterWatched}
-            setFilterWatched={setFilterWatched}
-            onUpdateWeights={(cW, cfW) => setCustomWeights({ contentW: cW, collabW: cfW })}
-            onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-            onToggleFavorite={(mId, e) => handleToggleFavorite(mId, e)}
-            onToggleLike={(mId, e) => handleToggleLike(mId, e)}
-            onRateMovie={(mId, r, e) => handleRateMovie(mId, r, e)}
-            onOpenWhyThisMovie={(m, e) => {
-              if (e) e.stopPropagation();
-              setSelectedMovieForWhy(m);
-            }}
-            onOpenPreferences={() => setShowPreferencesModal(true)}
+            onSelectGenre={handleSelectGenreFilter}
+            activeTheme={activeTheme}
           />
         )}
 
-        {/* ================= VIEW 4: WATCHLIST & FAVORITES ================= */}
-        {activeTab === 'favorites' && (
-          <WatchlistFavoritesView
+        {currentTab === 'recommendations' && (
+          <RecommendationsView
             currentUser={currentUser}
-            allMovies={movies}
-            onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-            onToggleFavorite={(mId, e) => handleToggleFavorite(mId, e)}
-            onToggleLike={(mId, e) => handleToggleLike(mId, e)}
-            onRateMovie={(mId, r, e) => handleRateMovie(mId, r, e)}
-            onOpenWhyThisMovie={(m, e) => {
-              if (e) e.stopPropagation();
-              setSelectedMovieForWhy(m);
-            }}
+            userFavorites={currentUser?.favorites || []}
+            userLikes={currentUser?.likes || []}
+            userRatings={currentUser?.ratings || {}}
+            onSelectMovie={(m) => setSelectedMovieForModal(m)}
+            onToggleWatchlist={handleToggleWatchlist}
+            onToggleLike={handleToggleLike}
+            onRateMovie={handleRateMovie}
+            onPlayTrailer={(m) => setTrailerMovie(m)}
+            onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+            onOpenColdStart={() => setIsColdStartOpen(true)}
+            activeTheme={activeTheme}
           />
         )}
 
-        {/* ================= VIEW 5: ALGORITHM LAB ================= */}
-        {activeTab === 'lab' && (
-          <AlgorithmLab
-            movies={movies}
+        {currentTab === 'mylist' && (
+          <MyListView
             currentUser={currentUser}
-            allUsers={availableUsers}
+            allMovies={allMovies}
+            onSelectMovie={(m) => setSelectedMovieForModal(m)}
+            onToggleWatchlist={handleToggleWatchlist}
+            onToggleLike={handleToggleLike}
+            onRateMovie={handleRateMovie}
+            onPlayTrailer={(m) => setTrailerMovie(m)}
+            onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+            onNavigateToDiscover={() => setCurrentTab('discover')}
+            activeTheme={activeTheme}
           />
         )}
 
-        {/* ================= VIEW 6: EVALUATION DASHBOARD ================= */}
-        {activeTab === 'evaluation' && <EvaluationDashboard />}
-
+        {currentTab === 'lab' && (
+          <AlgorithmLabView
+            allMovies={allMovies}
+            currentUser={currentUser}
+          />
+        )}
       </main>
 
-      {/* ================= MODALS ================= */}
+      {/* Global Modals */}
+      <MovieDetailModal
+        movie={selectedMovieForModal}
+        currentUser={currentUser}
+        isOpen={selectedMovieForModal !== null}
+        onClose={() => setSelectedMovieForModal(null)}
+        onToggleWatchlist={handleToggleWatchlist}
+        onToggleLike={handleToggleLike}
+        onRateMovie={handleRateMovie}
+        onPlayTrailer={(m) => setTrailerMovie(m)}
+        onSelectMovie={(m) => setSelectedMovieForModal(m)}
+        onSelectGenre={(g) => handleSelectGenreFilter(g)}
+      />
 
-      {/* Movie Details Modal */}
-      {selectedMovieForDetails && (
-        <MovieDetailModal
-          movie={selectedMovieForDetails}
-          currentUser={currentUser}
-          recScore={recommendations.find((r) => r.movieId === selectedMovieForDetails.id)}
-          isFavorited={currentUser.favorites.includes(selectedMovieForDetails.id)}
-          isLiked={currentUser.likes.includes(selectedMovieForDetails.id)}
-          userRating={currentUser.ratings[selectedMovieForDetails.id]}
-          onClose={() => setSelectedMovieForDetails(null)}
-          onSelectMovie={(m) => setSelectedMovieForDetails(m)}
-          onToggleFavorite={(mId) => handleToggleFavorite(mId)}
-          onToggleLike={(mId) => handleToggleLike(mId)}
-          onRateMovie={(mId, r) => handleRateMovie(mId, r)}
-          onOpenWhyThisMovie={(m) => {
-            setSelectedMovieForDetails(null);
-            setSelectedMovieForWhy(m);
-          }}
-        />
-      )}
+      <TrailerModal
+        isOpen={trailerMovie !== null}
+        onClose={() => setTrailerMovie(null)}
+        youtubeKey={trailerMovie?.trailerYoutubeKey}
+        movieTitle={trailerMovie?.title || ''}
+      />
 
-      {/* "Why This Movie?" Explanation Modal */}
-      {selectedMovieForWhy && (
+      <ColdStartModal
+        isOpen={isColdStartOpen}
+        onClose={() => setIsColdStartOpen(false)}
+        allMovies={allMovies}
+        onComplete={handleCompleteColdStart}
+      />
+
+      {whyMovieForModal && (
         <WhyThisMovieModal
-          movie={selectedMovieForWhy}
+          movie={whyMovieForModal}
           currentUser={currentUser}
-          recScore={recommendations.find((r) => r.movieId === selectedMovieForWhy.id)}
-          onClose={() => setSelectedMovieForWhy(null)}
+          onClose={() => setWhyMovieForModal(null)}
         />
       )}
 
-      {/* User Preferences & Onboarding Modal */}
-      {showPreferencesModal && (
-        <UserPreferencesModal
-          currentUser={currentUser}
-          allMovies={movies}
-          onSavePreferences={handleSavePreferences}
-          onClose={() => setShowPreferencesModal(false)}
-        />
-      )}
-
-      {/* New User / Persona Setup Modal */}
-      {showNewUserModal && (
-        <NewUserModal
-          allMovies={movies}
-          onCreateUser={handleCreateUser}
-          onClose={() => setShowNewUserModal(false)}
-        />
-      )}
-
-      {/* Footer */}
-      <footer className="border-t border-white/10 bg-[#050505] py-8 text-center text-xs text-gray-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-gray-300">CineMatch.ai</span>
-            <span>&bull;</span>
-            <span>Content-Based (TF-IDF) &bull; Collaborative (Matrix Factorization) &bull; Gemini 3.7 Flash</span>
+      {/* Modern Footer with TMDB Attribution & Engine Details */}
+      <footer className="w-full border-t border-white/10 bg-[#060608]/90 py-12 px-6 sm:px-12 text-xs text-neutral-500 relative z-10 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-center md:justify-start gap-2">
+              <Clapperboard className="w-4 h-4 text-amber-400" />
+              <span className="font-bold text-sm text-neutral-200 font-serif">
+                CineMatch PRO
+              </span>
+            </div>
+            <p className="text-[11px] text-neutral-400 max-w-md">
+              Cinematic recommendation platform powered by Content TF-IDF vectors, Matrix Factorization collaborative filtering, and Gemini AI grounding.
+            </p>
           </div>
-          <p className="text-gray-500">
-            Engineered with real linear algebra & SGD latent factor vectors. 0% synthetic hallucination.
-          </p>
+
+          <div className="flex flex-col items-center md:items-end gap-1 text-[11px] text-neutral-400">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-md bg-white/5 border border-white/10 text-neutral-300 font-medium">
+                TMDB Compatible
+              </span>
+              <span className="px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-bold">
+                Gemini AI Grounded
+              </span>
+            </div>
+            <p className="text-[10px] text-neutral-500 mt-1 max-w-xs">
+              This product uses the TMDB API but is not endorsed or certified by TMDB.
+            </p>
+          </div>
         </div>
       </footer>
-
     </div>
   );
-};
+}
 
 export default App;

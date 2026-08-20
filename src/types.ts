@@ -1,5 +1,6 @@
 export interface Movie {
   id: string;
+  tmdbId?: number;
   title: string;
   genres: string[];
   description: string;
@@ -7,13 +8,15 @@ export interface Movie {
   director: string;
   cast: string[];
   releaseYear: number;
-  rating: number; // Average community rating (1-5 or 1-10 scaled to 5)
+  rating: number; // Average rating (e.g. 8.7 or 4.8)
   voteCount: number;
+  popularity?: number;
   posterUrl: string;
   backdropUrl: string;
   duration: number; // in minutes
   language: string;
   tags: string[];
+  trailerYoutubeKey?: string;
 }
 
 export interface UserRating {

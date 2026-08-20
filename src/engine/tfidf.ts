@@ -277,7 +277,7 @@ export class TFIDFEngine {
       let score = this.dotProduct(normalizedUserVec, mVec);
 
       // Genre overlap bonus
-      const matchedGenres = movie.genres.filter(g => userPreferences.preferredGenres.includes(g));
+      const matchedGenres = (movie.genres || []).filter(g => (userPreferences.preferredGenres || []).includes(g));
       if (matchedGenres.length > 0) {
         score += (matchedGenres.length * 0.05);
       }
@@ -288,9 +288,9 @@ export class TFIDFEngine {
       // Calculate similar movies from user's history
       const similarMovies: { movieId: string; movieTitle: string; similarity: number }[] = [];
       const userPositiveMovies = new Set([
-        ...userPreferences.favoriteMovieIds,
-        ...userPreferences.likes,
-        ...Object.entries(userPreferences.ratings).filter(([_, r]) => r >= 3.5).map(([id]) => id)
+        ...(userPreferences.favoriteMovieIds || []),
+        ...(userPreferences.likes || []),
+        ...Object.entries(userPreferences.ratings || {}).filter(([_, r]) => r >= 3.5).map(([id]) => id)
       ]);
 
       for (const posMovieId of userPositiveMovies) {

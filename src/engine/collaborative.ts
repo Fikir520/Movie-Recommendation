@@ -78,7 +78,11 @@ export class MatrixFactorizationEngine {
       const uIndex = this.userIndexMap.get(user.id);
       if (uIndex === undefined) continue;
 
-      for (const [movieId, rating] of Object.entries(user.ratings)) {
+      const safeRatings = user.ratings || {};
+      const safeFavorites = user.favorites || [];
+      const safeLikes = user.likes || [];
+
+      for (const [movieId, rating] of Object.entries(safeRatings)) {
         const mIndex = this.movieIndexMap.get(movieId);
         if (mIndex !== undefined) {
           this.allRatings.push({ uIdx: uIndex, mIdx: mIndex, rating });
@@ -87,8 +91,8 @@ export class MatrixFactorizationEngine {
       }
 
       // Implicit positive signal from favorites and likes (e.g. 4.8 / 4.5 if not already rated)
-      for (const favId of user.favorites) {
-        if (user.ratings[favId] === undefined) {
+      for (const favId of safeFavorites) {
+        if (safeRatings[favId] === undefined) {
           const mIndex = this.movieIndexMap.get(favId);
           if (mIndex !== undefined) {
             this.allRatings.push({ uIdx: uIndex, mIdx: mIndex, rating: 4.8 });
@@ -97,8 +101,8 @@ export class MatrixFactorizationEngine {
         }
       }
 
-      for (const likeId of user.likes) {
-        if (user.ratings[likeId] === undefined && !user.favorites.includes(likeId)) {
+      for (const likeId of safeLikes) {
+        if (safeRatings[likeId] === undefined && !safeFavorites.includes(likeId)) {
           const mIndex = this.movieIndexMap.get(likeId);
           if (mIndex !== undefined) {
             this.allRatings.push({ uIdx: uIndex, mIdx: mIndex, rating: 4.3 });
@@ -274,15 +278,19 @@ export class MatrixFactorizationEngine {
   private fineTuneUserVector(uIdx: number, userProfile: UserProfile): void {
     const userRatings: { mIdx: number; rating: number }[] = [];
 
-    for (const [movieId, rating] of Object.entries(userProfile.ratings)) {
+    const safeRatings = userProfile.ratings || {};
+    const safeFavorites = userProfile.favorites || [];
+    const safeLikes = userProfile.likes || [];
+
+    for (const [movieId, rating] of Object.entries(safeRatings)) {
       const mIdx = this.movieIndexMap.get(movieId);
       if (mIdx !== undefined) {
         userRatings.push({ mIdx, rating });
       }
     }
 
-    for (const favId of userProfile.favorites) {
-      if (userProfile.ratings[favId] === undefined) {
+    for (const favId of safeFavorites) {
+      if (safeRatings[favId] === undefined) {
         const mIdx = this.movieIndexMap.get(favId);
         if (mIdx !== undefined) {
           userRatings.push({ mIdx, rating: 4.8 });
@@ -290,8 +298,8 @@ export class MatrixFactorizationEngine {
       }
     }
 
-    for (const likeId of userProfile.likes) {
-      if (userProfile.ratings[likeId] === undefined && !userProfile.favorites.includes(likeId)) {
+    for (const likeId of safeLikes) {
+      if (safeRatings[likeId] === undefined && !safeFavorites.includes(likeId)) {
         const mIdx = this.movieIndexMap.get(likeId);
         if (mIdx !== undefined) {
           userRatings.push({ mIdx, rating: 4.3 });

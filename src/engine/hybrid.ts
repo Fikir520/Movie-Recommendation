@@ -82,7 +82,7 @@ export class HybridRecommendationEngine {
 
     for (const movie of this.movies) {
       // Optional Genre filter
-      if (genreFilter && !movie.genres.includes(genreFilter)) {
+      if (genreFilter && !(movie.genres || []).includes(genreFilter)) {
         continue;
       }
 

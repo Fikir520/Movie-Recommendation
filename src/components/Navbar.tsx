@@ -1,293 +1,307 @@
 import React, { useState } from 'react';
-import { Film, Sparkles, Heart, Sliders, BarChart3, Search, User, ChevronDown, UserCheck, Plus, Check } from 'lucide-react';
+import {
+  Film,
+  Search,
+  User,
+  Sparkles,
+  ChevronDown,
+  PlusCircle,
+  Clapperboard,
+  Cpu,
+  X,
+  Compass,
+  Bookmark,
+  Home
+} from 'lucide-react';
 import { UserProfile } from '../types.js';
+import { GenreTheme } from '../lib/genreThemes.js';
 
 interface NavbarProps {
-  activeTab: 'home' | 'movies' | 'recommendations' | 'favorites' | 'lab' | 'evaluation';
-  setActiveTab: (tab: 'home' | 'movies' | 'recommendations' | 'favorites' | 'lab' | 'evaluation') => void;
+  currentTab: 'home' | 'discover' | 'recommendations' | 'mylist' | 'lab';
+  onSelectTab: (tab: 'home' | 'discover' | 'recommendations' | 'mylist' | 'lab') => void;
   currentUser: UserProfile;
   availableUsers: UserProfile[];
-  onSelectUser: (user: UserProfile) => void;
-  onOpenPreferences: () => void;
-  onOpenNewUserModal: () => void;
+  onSwitchUser: (userId: string) => void;
+  onOpenColdStart: () => void;
   searchQuery: string;
-  setSearchQuery: (q: string) => void;
-  onSearchSubmit: (e: React.FormEvent) => void;
+  onSearchChange: (q: string) => void;
+  onOpenSearch: () => void;
+  activeTheme?: GenreTheme;
+  selectedGenre?: string | null;
+  onClearGenre?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  activeTab,
-  setActiveTab,
+  currentTab,
+  onSelectTab,
   currentUser,
   availableUsers,
-  onSelectUser,
-  onOpenPreferences,
-  onOpenNewUserModal,
+  onSwitchUser,
+  onOpenColdStart,
   searchQuery,
-  setSearchQuery,
-  onSearchSubmit
+  onSearchChange,
+  onOpenSearch,
+  activeTheme,
+  selectedGenre,
+  onClearGenre
 }) => {
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
 
-  const getPersonaLabel = (user: UserProfile) => {
-    if (user.id === 'user_scifi_nolan') return 'Nolan & Sci-Fi';
-    if (user.id === 'user_thriller_crime') return 'Crime & Thrillers';
-    if (user.id === 'user_animation_whimsy') return 'Animation & Whimsy';
-    if (user.id === 'user_horror_tension') return 'Horror & Suspense';
-    if (user.id === 'user_cold_start' || user.isNewUser) return 'Cold Start (New User)';
-    return 'Custom Profile';
-  };
+  const navItems: {
+    id: 'home' | 'discover' | 'recommendations' | 'mylist';
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
+    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4" /> },
+    { id: 'discover', label: 'Discover', icon: <Compass className="w-4 h-4" /> },
+    { id: 'recommendations', label: 'Top Picks', icon: <Sparkles className="w-4 h-4" /> },
+    { id: 'mylist', label: 'My List', icon: <Bookmark className="w-4 h-4" /> }
+  ];
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#0a0a0a]/95 backdrop-blur-md border-b border-white/10 transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        
-        {/* Brand Logo */}
-        <div className="flex items-center gap-6">
+    <header
+      id="main-navbar"
+      className="sticky top-0 z-40 w-full bg-[#09090b]/85 backdrop-blur-xl border-b border-white/10 transition-all"
+    >
+      <div className="max-w-7xl mx-auto px-6 sm:px-12 h-18 flex items-center justify-between gap-4">
+        {/* Brand & Main Nav Links */}
+        <div className="flex items-center gap-8">
+          {/* Brand Logo */}
           <button
-            id="nav-logo-btn"
-            onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2.5 group text-left cursor-pointer focus:outline-none"
+            id="brand-logo-btn"
+            onClick={() => onSelectTab('home')}
+            className="flex items-center gap-2.5 group cursor-pointer focus:outline-none"
           >
-            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-lg text-white shadow-lg shadow-indigo-950/50 group-hover:bg-indigo-500 transition-colors">
-              C
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-base tracking-tighter uppercase text-white font-sans">
-                  CineMind <span className="text-indigo-400 font-extrabold">AI</span>
-                </span>
-                <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest bg-indigo-600/30 text-indigo-300 rounded border border-indigo-500/40">
-                  Hybrid
-                </span>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-violet-600 p-0.5 shadow-lg group-hover:scale-105 transition-transform">
+              <div className="w-full h-full bg-[#09090b] rounded-[10px] flex items-center justify-center">
+                <Clapperboard className="w-4 h-4 text-white" />
               </div>
-              <p className="text-[10px] text-gray-400 font-mono hidden sm:block">TF-IDF &bull; Matrix Factorization</p>
+            </div>
+            <div className="flex flex-col text-left">
+              <span className="font-black text-xl tracking-tight text-white font-serif">
+                CineMatch<span className="text-amber-400 font-sans text-sm font-bold ml-0.5">PRO</span>
+              </span>
             </div>
           </button>
 
-          {/* Primary Nav Links */}
-          <nav className="hidden md:flex items-center gap-1">
-            <button
-              id="nav-tab-home"
-              onClick={() => setActiveTab('home')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition-all ${
-                activeTab === 'home'
-                  ? 'bg-white/10 text-white border border-white/10 shadow-sm'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
+          {/* Active Genre Atmosphere Badge if a genre is selected */}
+          {selectedGenre && activeTheme && (
+            <div 
+              className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full text-xs font-black border transition-all"
+              style={{
+                backgroundColor: activeTheme.primaryColor + '20',
+                borderColor: activeTheme.primaryColor + '50',
+                color: activeTheme.primaryColor
+              }}
             >
-              Home
-            </button>
-            <button
-              id="nav-tab-movies"
-              onClick={() => setActiveTab('movies')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition-all ${
-                activeTab === 'movies'
-                  ? 'bg-white/10 text-white border border-white/10 shadow-sm'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              Discover
-            </button>
-            <button
-              id="nav-tab-recommendations"
-              onClick={() => setActiveTab('recommendations')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-1.5 transition-all ${
-                activeTab === 'recommendations'
-                  ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 shadow-sm'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              Recommendations
-            </button>
-            <button
-              id="nav-tab-favorites"
-              onClick={() => setActiveTab('favorites')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-1.5 transition-all ${
-                activeTab === 'favorites'
-                  ? 'bg-white/10 text-white border border-white/10 shadow-sm'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
-              My List
-              {(currentUser.favorites.length > 0 || Object.keys(currentUser.ratings).length > 0) && (
-                <span className="w-4 h-4 rounded-full bg-indigo-500/30 text-indigo-300 text-[10px] font-mono flex items-center justify-center">
-                  {currentUser.favorites.length + Object.keys(currentUser.ratings).length}
-                </span>
+              <span 
+                className="w-2 h-2 rounded-full animate-pulse" 
+                style={{ backgroundColor: activeTheme.primaryColor }}
+              />
+              <span>{selectedGenre} Atmosphere</span>
+              {onClearGenre && (
+                <button
+                  onClick={onClearGenre}
+                  className="hover:opacity-80 p-0.5 rounded-full cursor-pointer ml-1"
+                  title="Reset to default theme"
+                >
+                  <X className="w-3 h-3" />
+                </button>
               )}
-            </button>
-            <button
-              id="nav-tab-lab"
-              onClick={() => setActiveTab('lab')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-1.5 transition-all ${
-                activeTab === 'lab'
-                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5 text-purple-400" />
-              AI Logic Console
-            </button>
-            <button
-              id="nav-tab-evaluation"
-              onClick={() => setActiveTab('evaluation')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide flex items-center gap-1.5 transition-all ${
-                activeTab === 'evaluation'
-                  ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
-              Analytics & Benchmarks
-            </button>
+            </div>
+          )}
+
+          {/* Nav items for desktop */}
+          <nav className="hidden md:flex items-center gap-1.5">
+            {navItems.map((item) => {
+              const isActive = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={`nav-link-${item.id}`}
+                  onClick={() => onSelectTab(item.id)}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-white text-black shadow-lg shadow-white/10'
+                      : 'text-neutral-300 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
-        {/* Right Section: Quick Search & Active User Selector */}
+        {/* Right Section: Search, AI Lab trigger, and User Profile Selector */}
         <div className="flex items-center gap-3">
-          
-          {/* Quick Search */}
-          <form onSubmit={onSearchSubmit} className="relative hidden sm:block">
-            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-500">
-              <Search className="w-3.5 h-3.5" />
-            </span>
+          {/* Quick Search Input */}
+          <div className="relative hidden sm:block w-44 lg:w-60">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
             <input
-              id="nav-search-input"
+              id="navbar-search-input"
               type="text"
-              placeholder="Search movies, actors, directors..."
+              placeholder="Quick search..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-[#1a1a1a] border border-white/10 rounded-full py-1.5 pl-9 pr-4 text-xs w-48 lg:w-64 text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:w-72 transition-all"
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                if (currentTab !== 'discover') {
+                  onSelectTab('discover');
+                }
+              }}
+              onFocus={() => {
+                if (currentTab !== 'discover') {
+                  onSelectTab('discover');
+                }
+              }}
+              className="w-full bg-neutral-900/90 border border-white/10 rounded-full pl-9 pr-4 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white/30 transition-all"
             />
-          </form>
+          </div>
 
-          {/* User Persona Switcher */}
+          {/* Mobile Search Button */}
+          <button
+            id="mobile-search-btn"
+            onClick={() => {
+              onSelectTab('discover');
+            }}
+            className="sm:hidden p-2.5 rounded-xl bg-neutral-900 text-neutral-300 hover:text-white border border-white/10"
+            title="Search"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
+          {/* Algorithm Lab Button (Tucked as a discrete tool for technical inspection) */}
+          <button
+            id="nav-link-lab"
+            onClick={() => onSelectTab('lab')}
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              currentTab === 'lab'
+                ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg'
+                : 'bg-neutral-900/80 border-white/10 text-neutral-400 hover:text-white hover:bg-neutral-800'
+            }`}
+            title="Open AI Algorithm Lab & Math Models"
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span>AI Lab</span>
+          </button>
+
+          {/* User Profile Switcher */}
           <div className="relative">
             <button
-              id="nav-user-menu-btn"
-              onClick={() => setShowUserDropdown(!showUserDropdown)}
-              className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-[#111] hover:bg-[#1a1a1a] border border-white/10 text-xs text-white transition-colors cursor-pointer"
+              id="user-profile-menu-btn"
+              onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-white/10 text-xs font-bold text-neutral-200 transition-all cursor-pointer"
             >
-              <div className="w-7 h-7 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-full border border-white/20 flex items-center justify-center text-white text-xs font-bold">
-                {currentUser.username.charAt(0).toUpperCase()}
+              <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white font-black text-xs shadow-md">
+                {currentUser?.username ? currentUser.username[0].toUpperCase() : 'U'}
               </div>
-              <div className="text-left hidden md:block">
-                <p className="font-semibold text-xs leading-none text-white">{currentUser.username}</p>
-                <p className="text-[10px] text-indigo-400 leading-tight mt-0.5 font-mono">{getPersonaLabel(currentUser)}</p>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+              <span className="hidden sm:inline-block max-w-[110px] truncate">
+                {currentUser?.username || 'Demo User'}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-neutral-400" />
             </button>
 
             {/* Dropdown Menu */}
-            {showUserDropdown && (
-              <div 
-                id="nav-user-dropdown"
-                className="absolute right-0 mt-2 w-72 bg-[#111] border border-white/10 rounded-2xl shadow-2xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150 backdrop-blur-xl"
+            {profileDropdownOpen && (
+              <div
+                id="user-profile-dropdown"
+                className="absolute right-0 mt-2 w-68 bg-neutral-900 border border-white/15 rounded-2xl shadow-2xl p-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-150 backdrop-blur-xl"
+                onClick={() => setProfileDropdownOpen(false)}
               >
-                <div className="px-4 py-2.5 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">Test User Personas</p>
+                <div className="px-3.5 py-2.5 border-b border-white/10 mb-1">
+                  <div className="font-bold text-white text-sm font-serif">
+                    {currentUser?.username}
                   </div>
-                  <p className="text-xs text-gray-400 mt-0.5">Switch personas to test cold-start vs warm CF clusters</p>
-                </div>
-
-                <div className="py-1 max-h-60 overflow-y-auto">
-                  {availableUsers.map((user) => {
-                    const isSelected = user.id === currentUser.id;
-                    return (
-                      <button
-                        key={user.id}
-                        onClick={() => {
-                          onSelectUser(user);
-                          setShowUserDropdown(false);
-                        }}
-                        className={`w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-white/5 transition-colors cursor-pointer ${
-                          isSelected ? 'bg-indigo-600/20 text-indigo-300' : 'text-gray-300'
-                        }`}
+                  <div className="text-neutral-400 text-[11px] truncate">
+                    {currentUser?.email || currentUser?.username}
+                  </div>
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {(currentUser?.preferredGenres || []).slice(0, 3).map((g) => (
+                      <span
+                        key={g}
+                        className="px-2 py-0.5 rounded-md bg-white/10 text-neutral-200 text-[10px] font-bold"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-white/10 flex items-center justify-center text-xs font-bold text-gray-200">
-                            {user.username.charAt(0).toUpperCase()}
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold text-white">{user.username}</p>
-                            <p className="text-[10px] text-gray-400 font-mono">{getPersonaLabel(user)}</p>
-                          </div>
-                        </div>
-                        {isSelected && <Check className="w-4 h-4 text-indigo-400" />}
-                      </button>
-                    );
-                  })}
+                        {g}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="border-t border-white/10 pt-1 mt-1 px-2 space-y-1">
+                <div className="py-1">
+                  <div className="px-3 py-1 text-[10px] uppercase font-black text-neutral-500 tracking-wider">
+                    Switch Taste Profile
+                  </div>
+                  {(availableUsers || []).map((user) => (
+                    <button
+                      key={user.id}
+                      onClick={() => onSwitchUser(user.id)}
+                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
+                        currentUser?.id === user.id
+                          ? 'bg-white/10 text-white font-bold'
+                          : 'hover:bg-white/5 text-neutral-300'
+                      }`}
+                    >
+                      <div className="truncate">
+                        <span className="block text-white truncate text-xs">{user.username}</span>
+                        <span className="text-[10px] text-neutral-400">
+                          {(user.preferredGenres || []).slice(0, 2).join(', ')}
+                        </span>
+                      </div>
+                      {currentUser?.id === user.id && (
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pt-2 border-t border-white/10 mt-1 space-y-1">
                   <button
-                    id="dropdown-preferences-btn"
-                    onClick={() => {
-                      setShowUserDropdown(false);
-                      onOpenPreferences();
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-gray-300 hover:text-white hover:bg-white/5 rounded-lg flex items-center gap-2 cursor-pointer"
+                    onClick={() => onOpenColdStart()}
+                    className="w-full px-3 py-2 rounded-xl bg-white text-black font-bold flex items-center justify-center gap-2 transition-all hover:bg-neutral-200 cursor-pointer text-xs"
                   >
-                    <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                    Customize Preferences & Genres
+                    <PlusCircle className="w-4 h-4" />
+                    New Taste Profile
                   </button>
+
                   <button
-                    id="dropdown-new-user-btn"
-                    onClick={() => {
-                      setShowUserDropdown(false);
-                      onOpenNewUserModal();
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-gray-300 hover:text-white hover:bg-white/5 rounded-lg flex items-center gap-2 cursor-pointer"
+                    onClick={() => onSelectTab('lab')}
+                    className="w-full px-3 py-2 rounded-xl bg-neutral-950 text-neutral-300 hover:text-white font-bold flex items-center justify-center gap-2 transition-all border border-white/5 text-xs"
                   >
-                    <Plus className="w-3.5 h-3.5 text-purple-400" />
-                    Create New Cold-Start Profile
+                    <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+                    Open AI Algorithm Lab
                   </button>
                 </div>
               </div>
             )}
           </div>
-
         </div>
-
       </div>
 
-      {/* Mobile Sub-Navigation Bar */}
-      <div className="md:hidden flex items-center justify-around border-t border-white/10 px-2 py-2 bg-[#0a0a0a] text-xs">
+      {/* Mobile Nav Bar */}
+      <div className="md:hidden flex items-center justify-around border-t border-white/10 px-2 py-2 bg-neutral-950 text-xs">
+        {navItems.map((item) => {
+          const isActive = currentTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onSelectTab(item.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold ${
+                isActive ? 'text-white bg-white/10' : 'text-neutral-400'
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
         <button
-          onClick={() => setActiveTab('home')}
-          className={`py-1 px-2 rounded-lg ${activeTab === 'home' ? 'text-white font-bold bg-white/10' : 'text-gray-400'}`}
+          onClick={() => onSelectTab('lab')}
+          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-bold ${
+            currentTab === 'lab' ? 'text-indigo-300 bg-indigo-900/30' : 'text-neutral-400'
+          }`}
         >
-          Home
-        </button>
-        <button
-          onClick={() => setActiveTab('movies')}
-          className={`py-1 px-2 rounded-lg ${activeTab === 'movies' ? 'text-white font-bold bg-white/10' : 'text-gray-400'}`}
-        >
-          Discover
-        </button>
-        <button
-          onClick={() => setActiveTab('recommendations')}
-          className={`py-1 px-2 rounded-lg flex items-center gap-1 ${activeTab === 'recommendations' ? 'text-indigo-300 font-bold bg-indigo-600/30' : 'text-gray-400'}`}
-        >
-          <Sparkles className="w-3 h-3 text-indigo-400" />
-          For You
-        </button>
-        <button
-          onClick={() => setActiveTab('favorites')}
-          className={`py-1 px-2 rounded-lg flex items-center gap-1 ${activeTab === 'favorites' ? 'text-white font-bold bg-white/10' : 'text-gray-400'}`}
-        >
-          <Heart className="w-3 h-3 text-rose-400" />
-          List
-        </button>
-        <button
-          onClick={() => setActiveTab('lab')}
-          className={`py-1 px-2 rounded-lg ${activeTab === 'lab' ? 'text-purple-300 font-bold bg-purple-500/20' : 'text-gray-400'}`}
-        >
-          Logic
+          <Cpu className="w-3.5 h-3.5" />
+          <span>Lab</span>
         </button>
       </div>
     </header>

@@ -1,288 +1,475 @@
 import React, { useState, useEffect } from 'react';
-import { X, Star, Heart, ThumbsUp, Sparkles, Clock, Calendar, User, Film, Globe, Tag } from 'lucide-react';
-import { Movie, UserProfile, RecommendationScore } from '../types.js';
-import { fetchItemSimilar, fetchMovieDetails } from '../lib/api.js';
+import {
+  X,
+  Play,
+  Plus,
+  Check,
+  Heart,
+  Star,
+  Sparkles,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  Tag,
+  Users,
+  Clock,
+  Calendar,
+  Globe,
+  Film
+} from 'lucide-react';
+import { Movie, UserProfile } from '../types.js';
+import { fetchAIExplanation, fetchItemSimilar } from '../lib/api.js';
+import { getGenreTheme } from '../lib/genreThemes.js';
 
 interface MovieDetailModalProps {
-  movie: Movie;
+  movie: Movie | null;
   currentUser: UserProfile;
-  recScore?: RecommendationScore;
-  isFavorited: boolean;
-  isLiked: boolean;
-  userRating?: number;
+  isOpen: boolean;
   onClose: () => void;
+  onToggleWatchlist: (movie: Movie) => void;
+  onToggleLike: (movie: Movie) => void;
+  onRateMovie: (movie: Movie, rating: number) => void;
+  onPlayTrailer: (movie: Movie) => void;
   onSelectMovie: (movie: Movie) => void;
-  onToggleFavorite: (movieId: string) => void;
-  onToggleLike: (movieId: string) => void;
-  onRateMovie: (movieId: string, rating: number) => void;
-  onOpenWhyThisMovie: (movie: Movie) => void;
+  onSelectGenre?: (genre: string) => void;
 }
 
 export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   movie,
   currentUser,
-  recScore,
-  isFavorited,
-  isLiked,
-  userRating,
+  isOpen,
   onClose,
-  onSelectMovie,
-  onToggleFavorite,
+  onToggleWatchlist,
   onToggleLike,
   onRateMovie,
-  onOpenWhyThisMovie
+  onPlayTrailer,
+  onSelectMovie,
+  onSelectGenre
 }) => {
   const [similarMovies, setSimilarMovies] = useState<{ movie: Movie; similarity: number; sharedKeywords: string[] }[]>([]);
-  const [tfidfKeywords, setTfidfKeywords] = useState<{ term: string; score: number }[]>([]);
+  const [aiExplanation, setAiExplanation] = useState<{
+    explanation: string;
+    source: 'gemini' | 'algorithmic_fallback';
+    metrics: {
+      contentScore: number;
+      collaborativeScore: number;
+      finalScore: number;
+      matchPercentage: number;
+      predictedRating: number;
+      matchedGenres: string[];
+      matchedKeywords: string[];
+    };
+  } | null>(null);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [backdropError, setBackdropError] = useState(false);
 
   useEffect(() => {
-    fetchItemSimilar(movie.id, 6).then(setSimilarMovies).catch(console.error);
-    fetchMovieDetails(movie.id).then(res => setTfidfKeywords(res.tfidfKeywords || [])).catch(console.error);
-  }, [movie.id]);
+    if (movie && isOpen) {
+      setBackdropError(false);
+      // Fetch Item-to-Item similar movies
+      fetchItemSimilar(movie.id, 6)
+        .then(res => setSimilarMovies(res))
+        .catch(err => console.error('Failed to fetch similar movies:', err));
+
+      // Fetch AI explanation
+      setLoadingAi(true);
+      fetchAIExplanation({
+        userId: currentUser.id,
+        movieId: movie.id
+      })
+        .then(res => {
+          setAiExplanation(res);
+          setLoadingAi(false);
+        })
+        .catch(err => {
+          console.error('Failed to fetch AI explanation:', err);
+          setLoadingAi(false);
+        });
+    } else {
+      setSimilarMovies([]);
+      setAiExplanation(null);
+      setShowTechnicalDetails(false);
+    }
+  }, [movie?.id, currentUser.id, isOpen]);
+
+  if (!isOpen || !movie) return null;
+
+  const isWatchlisted = (currentUser?.favorites || []).includes(movie.id);
+  const isLiked = (currentUser?.likes || []).includes(movie.id);
+  const currentRating = currentUser?.ratings ? currentUser.ratings[movie.id] || 0 : 0;
+  const primaryGenre = movie.genres?.[0] || 'Drama';
+  const theme = getGenreTheme(primaryGenre);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div 
-        id="movie-detail-modal"
-        className="relative w-full max-w-4xl max-h-[92vh] bg-[#111] border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+    <div
+      id="movie-detail-modal-backdrop"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-xl p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        id="movie-detail-modal-content"
+        className="relative w-full max-w-4xl bg-neutral-900 border border-white/15 rounded-3xl overflow-hidden shadow-2xl my-6 text-neutral-100 animate-in fade-in zoom-in-95 duration-200"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          boxShadow: `0 25px 60px -15px ${theme.accentGlow}`
+        }}
       >
-        
-        {/* Modal Backdrop Banner */}
-        <div className="relative h-48 sm:h-64 w-full bg-[#050505] flex-shrink-0">
-          <img
-            src={movie.backdropUrl || movie.posterUrl}
-            alt={movie.title}
-            className="w-full h-full object-cover opacity-35"
-            referrerPolicy="no-referrer"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#111] via-[#111]/60 to-transparent" />
-          
-          {/* Close button */}
-          <button
-            id="close-movie-detail-btn"
-            onClick={onClose}
-            className="absolute top-4 right-4 p-2 text-gray-300 hover:text-white bg-[#050505]/70 hover:bg-[#1a1a1a] border border-white/10 rounded-full backdrop-blur-md transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+        {/* Close Button */}
+        <button
+          id="close-movie-detail-btn"
+          onClick={onClose}
+          className="absolute top-4 right-4 z-30 p-2.5 rounded-full bg-black/70 hover:bg-black text-neutral-300 hover:text-white border border-white/20 backdrop-blur-md transition-all hover:scale-105 cursor-pointer shadow-lg"
+          title="Close details"
+        >
+          <X className="w-5 h-5" />
+        </button>
 
-          {/* Banner Title snippet */}
-          <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded text-xs font-bold font-mono bg-indigo-600/30 text-indigo-300 border border-indigo-500/40">
-                  {movie.rating.toFixed(1)} ★ IMDb
+        {/* Hero Backdrop Section */}
+        <div className="relative h-72 sm:h-96 w-full overflow-hidden bg-black">
+          {!backdropError && movie.backdropUrl ? (
+            <img
+              src={movie.backdropUrl}
+              alt={movie.title}
+              onError={() => setBackdropError(true)}
+              className="w-full h-full object-cover object-top opacity-70 scale-105"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-tr from-neutral-950 via-neutral-900 to-black" />
+          )}
+
+          {/* Gradients */}
+          <div className="absolute inset-0 bg-gradient-to-t from-neutral-900 via-neutral-900/50 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-neutral-900 via-neutral-900/60 to-transparent" />
+
+          {/* Quick Actions & Title in Header */}
+          <div className="absolute bottom-6 left-6 sm:left-10 right-6 sm:right-10 flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-2 max-w-xl">
+              <div className="flex flex-wrap items-center gap-2">
+                {aiExplanation?.metrics?.matchPercentage ? (
+                  <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur-md">
+                    {aiExplanation.metrics.matchPercentage}% Match For You
+                  </span>
+                ) : null}
+
+                <span className="flex items-center gap-1 text-xs font-bold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20 backdrop-blur-md">
+                  <Star className="w-3.5 h-3.5 fill-current" />
+                  {movie.rating.toFixed(1)} / 10
                 </span>
-                <span className="text-xs text-gray-400 font-mono">{movie.releaseYear}</span>
-                <span className="text-xs text-gray-400 font-mono">{movie.duration} min</span>
+
+                <span className="text-xs font-medium text-neutral-300 bg-white/10 px-2.5 py-1 rounded-full backdrop-blur-md">
+                  {movie.releaseYear}
+                </span>
+
+                {movie.duration > 0 && (
+                  <span className="text-xs font-medium text-neutral-300 bg-white/10 px-2.5 py-1 rounded-full backdrop-blur-md">
+                    {movie.duration}m
+                  </span>
+                )}
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-1">
+
+              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-serif drop-shadow-lg">
                 {movie.title}
-              </h1>
+              </h2>
             </div>
 
-            {/* Why this movie button */}
-            <button
-              onClick={() => onOpenWhyThisMovie(movie)}
-              className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-950/50 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4 text-white" />
-              Why this movie?
-            </button>
+            {/* Header Action Buttons */}
+            <div className="flex items-center gap-2.5">
+              <button
+                id="modal-play-trailer-btn"
+                onClick={() => onPlayTrailer(movie)}
+                className="flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-black font-extrabold text-sm hover:bg-neutral-200 transition-all shadow-xl hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Watch Trailer</span>
+              </button>
+
+              <button
+                id="modal-watchlist-btn"
+                onClick={() => onToggleWatchlist(movie)}
+                className={`p-3 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md ${
+                  isWatchlisted
+                    ? 'bg-emerald-600 border-emerald-500 text-white shadow-lg shadow-emerald-950/40'
+                    : 'bg-black/60 border-white/20 text-neutral-200 hover:border-white hover:text-white'
+                }`}
+                title={isWatchlisted ? 'In My List' : 'Add to My List'}
+              >
+                {isWatchlisted ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              </button>
+
+              <button
+                id="modal-like-btn"
+                onClick={() => onToggleLike(movie)}
+                className={`p-3 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer backdrop-blur-md ${
+                  isLiked
+                    ? 'bg-red-500/30 border-red-500 text-red-400 shadow-lg shadow-red-950/40'
+                    : 'bg-black/60 border-white/20 text-neutral-200 hover:text-red-400 hover:border-red-400'
+                }`}
+                title={isLiked ? 'Liked' : 'Like'}
+              >
+                <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Modal Scrollable Body */}
-        <div className="p-6 overflow-y-auto space-y-6">
-          
-          {/* Main Info Section */}
-          <div className="flex flex-col md:flex-row gap-6">
-            {/* Poster */}
-            <div className="w-36 sm:w-44 flex-shrink-0">
-              <img
-                src={movie.posterUrl}
-                alt={movie.title}
-                className="w-full aspect-[2/3] object-cover rounded-xl shadow-xl border border-white/10"
-                referrerPolicy="no-referrer"
-              />
-
-              {/* User Actions */}
-              <div className="flex items-center gap-2 mt-3">
-                <button
-                  onClick={() => onToggleFavorite(movie.id)}
-                  className={`flex-1 py-2 rounded-lg text-xs font-medium border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    isFavorited
-                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-300'
-                      : 'bg-[#1a1a1a] border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-rose-400 text-rose-400' : ''}`} />
-                  {isFavorited ? 'Saved' : 'Watchlist'}
-                </button>
-
-                <button
-                  onClick={() => onToggleLike(movie.id)}
-                  className={`p-2 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                    isLiked
-                      ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300'
-                      : 'bg-[#1a1a1a] border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
-                  }`}
-                  title={isLiked ? 'Liked' : 'Like'}
-                >
-                  <ThumbsUp className={`w-3.5 h-3.5 ${isLiked ? 'fill-indigo-400 text-indigo-400' : ''}`} />
-                </button>
+        {/* Modal Body */}
+        <div className="p-6 sm:p-10 space-y-8">
+          {/* Main Grid: Details + Rating */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {/* Left 2 Cols: Synopsis, Genres, Director, Cast */}
+            <div className="md:col-span-2 space-y-5">
+              {/* Synopsis */}
+              <div>
+                <h4 className="text-xs uppercase tracking-wider font-bold text-neutral-400 mb-2">
+                  Storyline
+                </h4>
+                <p className="text-neutral-300 text-sm sm:text-base leading-relaxed">
+                  {movie.description}
+                </p>
               </div>
 
-              {/* User Rating Widget */}
-              <div className="mt-3 p-2.5 rounded-xl bg-[#0a0a0a] border border-white/5 text-center">
-                <p className="text-[11px] text-gray-400 font-medium mb-1.5">Your Rating</p>
-                <div className="flex items-center justify-center gap-1">
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const activeVal = hoverRating !== null ? hoverRating : (userRating || 0);
-                    const isFilled = star <= activeVal;
-                    return (
-                      <button
-                        key={star}
-                        onMouseEnter={() => setHoverRating(star)}
-                        onMouseLeave={() => setHoverRating(null)}
-                        onClick={() => onRateMovie(movie.id, star)}
-                        className="p-1 hover:scale-125 transition-transform cursor-pointer"
-                      >
-                        <Star
-                          className={`w-4 h-4 ${
-                            isFilled
-                              ? 'text-yellow-400 fill-yellow-400'
-                              : 'text-gray-700'
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
+              {/* Cast & Crew Info */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/10 text-sm">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                    Director
+                  </span>
+                  <span className="font-semibold text-white">{movie.director}</span>
                 </div>
-                {userRating && (
-                  <p className="text-[10px] text-yellow-400 font-semibold mt-1 font-mono">Rated {userRating} / 5 Stars</p>
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 block mb-1">
+                    Starring
+                  </span>
+                  <span className="text-neutral-300">{(movie.cast || []).join(', ')}</span>
+                </div>
+              </div>
+
+              {/* Genres & Tags */}
+              <div className="space-y-3 pt-4 border-t border-white/10">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-neutral-400 mr-1 flex items-center gap-1">
+                    <Tag className="w-3.5 h-3.5" /> Genres:
+                  </span>
+                  {(movie.genres || []).map((g) => (
+                    <button
+                      key={g}
+                      onClick={() => {
+                        onSelectGenre?.(g);
+                        onClose();
+                      }}
+                      className="px-3 py-1 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 text-neutral-200 border border-white/10 transition-colors cursor-pointer"
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+
+                {movie.tags && movie.tags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-neutral-400 mr-2">Vibes:</span>
+                    {movie.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-neutral-800 text-neutral-300 border border-white/5"
+                      >
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* Details Content */}
-            <div className="flex-1 space-y-4">
-              
-              {/* Synopsis */}
+            {/* Right 1 Col: User Rating Box & Quick Stats */}
+            <div className="space-y-4 bg-neutral-950/80 p-6 rounded-2xl border border-white/10 flex flex-col justify-between">
               <div>
-                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider">Synopsis</h3>
-                <p className="text-gray-200 text-sm leading-relaxed mt-1">{movie.description}</p>
-              </div>
-
-              {/* Metadata Grid */}
-              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
-                <div>
-                  <h4 className="text-[11px] text-gray-500 uppercase tracking-wider">Director</h4>
-                  <p className="text-xs font-semibold text-gray-200 mt-0.5">{movie.director}</p>
-                </div>
-                <div>
-                  <h4 className="text-[11px] text-gray-500 uppercase tracking-wider">Language</h4>
-                  <p className="text-xs font-semibold text-gray-200 mt-0.5">{movie.language}</p>
-                </div>
-              </div>
-
-              {/* Cast */}
-              <div>
-                <h4 className="text-[11px] text-gray-500 uppercase tracking-wider">Cast</h4>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {movie.cast.map(actor => (
-                    <span key={actor} className="px-2 py-0.5 rounded-md bg-[#1a1a1a] text-gray-300 text-xs border border-white/5">
-                      {actor}
-                    </span>
+                <h4 className="text-xs uppercase tracking-wider font-bold text-neutral-400 mb-2">
+                  Your Personal Rating
+                </h4>
+                <div className="flex items-center gap-1 mb-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      onMouseEnter={() => setHoverRating(star)}
+                      onMouseLeave={() => setHoverRating(null)}
+                      onClick={() => onRateMovie(movie, star)}
+                      className="p-1 text-neutral-500 hover:text-amber-400 transition-colors cursor-pointer"
+                      title={`Rate ${star} Stars`}
+                    >
+                      <Star
+                        className={`w-6 h-6 ${
+                          (hoverRating !== null ? hoverRating >= star : currentRating >= star)
+                            ? 'fill-amber-400 text-amber-400'
+                            : 'text-neutral-700'
+                        }`}
+                      />
+                    </button>
                   ))}
                 </div>
+                <p className="text-xs text-neutral-400">
+                  {currentRating > 0
+                    ? `You rated this ${currentRating} / 5 stars`
+                    : 'Click stars to rate and tune recommendations'}
+                </p>
               </div>
 
-              {/* Genres & Keywords */}
-              <div>
-                <h4 className="text-[11px] text-gray-500 uppercase tracking-wider">Genres & Themes</h4>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {movie.genres.map(genre => (
-                    <span key={genre} className="px-2 py-0.5 rounded-md bg-indigo-600/20 text-indigo-300 text-xs border border-indigo-500/30">
-                      {genre}
-                    </span>
-                  ))}
-                  {movie.keywords.map(kw => (
-                    <span key={kw} className="px-2 py-0.5 rounded-md bg-[#1a1a1a] text-gray-400 text-xs border border-white/5">
-                      #{kw}
-                    </span>
-                  ))}
+              <div className="pt-4 border-t border-white/10 space-y-2.5 text-xs text-neutral-400">
+                <div className="flex justify-between">
+                  <span>Language</span>
+                  <span className="text-white font-semibold">{movie.language}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>TMDB Votes</span>
+                  <span className="text-white font-semibold">{movie.voteCount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Popularity Score</span>
+                  <span className="text-white font-semibold">{movie.popularity.toFixed(1)}</span>
                 </div>
               </div>
-
-              {/* Top TF-IDF Weighted Keywords from Engine */}
-              {tfidfKeywords.length > 0 && (
-                <div className="p-3 rounded-xl bg-[#0a0a0a] border border-white/5 space-y-1.5">
-                  <span className="text-[11px] font-bold text-indigo-400 flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5" />
-                    Top TF-IDF Engine Weighted Terms
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {tfidfKeywords.slice(0, 6).map(item => (
-                      <span key={item.term} className="px-2 py-0.5 rounded bg-[#111] border border-white/5 text-[11px] text-gray-300 font-mono">
-                        {item.term} <span className="text-gray-500 text-[10px]">({item.score})</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
             </div>
           </div>
 
-          {/* Section 2: "Because You Liked / Item Similar" Carousel */}
-          <div className="pt-4 border-t border-white/10 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Film className="w-4 h-4 text-indigo-400" />
-                <h3 className="text-sm font-bold text-white">
-                  Because You Liked <span className="text-indigo-400">"{movie.title}"</span>
-                </h3>
+          {/* AI Grounded Explanation Banner */}
+          <div className="bg-gradient-to-r from-neutral-900 via-neutral-950 to-neutral-900 p-6 rounded-2xl border border-white/15 relative overflow-hidden">
+            <div className="flex items-start gap-3.5">
+              <div className="p-2.5 rounded-xl bg-white/10 text-amber-400 border border-white/10 shrink-0">
+                <Sparkles className="w-5 h-5" />
               </div>
-              <span className="text-xs text-gray-500">TF-IDF Cosine Similarity</span>
+              <div className="space-y-2 flex-1">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    Why CineMatch Recommends This
+                    {aiExplanation?.source === 'gemini' && (
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        Gemini Grounded
+                      </span>
+                    )}
+                  </h4>
+                </div>
+
+                {loadingAi ? (
+                  <div className="flex items-center gap-2 text-xs text-neutral-400 py-2">
+                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Analyzing your affinity vectors...</span>
+                  </div>
+                ) : aiExplanation ? (
+                  <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed">
+                    {aiExplanation.explanation}
+                  </p>
+                ) : (
+                  <p className="text-xs text-neutral-400">
+                    Strongly matches your interest in {(movie.genres || []).join(', ')} and shares high content similarity with titles in your library.
+                  </p>
+                )}
+
+                {/* Matched Themes */}
+                {aiExplanation?.metrics?.matchedKeywords && aiExplanation.metrics.matchedKeywords.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] text-neutral-400">Matched themes:</span>
+                    {aiExplanation.metrics.matchedKeywords.slice(0, 4).map((kw) => (
+                      <span key={kw} className="px-2 py-0.5 rounded bg-white/10 text-neutral-200 text-[11px] font-medium">
+                        {kw}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {similarMovies.length === 0 ? (
-              <div className="py-4 text-center text-xs text-gray-500">Calculating cosine similarity vectors...</div>
-            ) : (
+            {/* Collapsible Technical Breakdown for Curious Users */}
+            <div className="mt-4 pt-3 border-t border-white/10">
+              <button
+                onClick={() => setShowTechnicalDetails(!showTechnicalDetails)}
+                className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white transition-colors font-medium cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>{showTechnicalDetails ? 'Hide' : 'View'} Algorithmic Score Breakdown</span>
+                {showTechnicalDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+
+              {showTechnicalDetails && aiExplanation && (
+                <div className="mt-3 p-4 rounded-xl bg-black/60 border border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center animate-in fade-in duration-200">
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block mb-0.5">TF-IDF Similarity</span>
+                    <span className="text-sm font-bold text-emerald-400">
+                      {(aiExplanation.metrics.contentScore * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block mb-0.5">Collaborative SVD</span>
+                    <span className="text-sm font-bold text-indigo-400">
+                      {(aiExplanation.metrics.collaborativeScore * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block mb-0.5">Predicted Rating</span>
+                    <span className="text-sm font-bold text-amber-400">
+                      {aiExplanation.metrics.predictedRating.toFixed(1)} / 5.0
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block mb-0.5">Hybrid Match</span>
+                    <span className="text-sm font-bold text-white">
+                      {(aiExplanation.metrics.finalScore * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* More Like This Row */}
+          {similarMovies.length > 0 && (
+            <div className="space-y-4 pt-4 border-t border-white/10">
+              <div className="flex items-center justify-between">
+                <h4 className="text-base font-bold text-white flex items-center gap-2 font-serif">
+                  <Film className="w-4 h-4 text-neutral-400" />
+                  More Like {movie.title}
+                </h4>
+                <span className="text-xs text-neutral-400">
+                  Calculated via TF-IDF Cosine Similarity
+                </span>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
                 {similarMovies.map(({ movie: simMovie, similarity }) => (
                   <div
                     key={simMovie.id}
                     onClick={() => onSelectMovie(simMovie)}
-                    className="group bg-[#0a0a0a] p-2 rounded-xl border border-white/5 hover:border-indigo-500/40 transition-all cursor-pointer flex flex-col justify-between"
+                    className="group/sim cursor-pointer rounded-xl overflow-hidden bg-neutral-950 border border-white/10 hover:border-white/40 transition-all transform hover:-translate-y-1.5 shadow-lg"
                   >
-                    <div className="aspect-[2/3] w-full rounded-lg overflow-hidden relative mb-2">
-                      <img
-                        src={simMovie.posterUrl}
-                        alt={simMovie.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        referrerPolicy="no-referrer"
-                      />
-                      <span className="absolute top-1 right-1 px-1.5 py-0.2 rounded bg-black/90 text-[10px] font-bold font-mono text-indigo-400 border border-indigo-500/30 backdrop-blur-sm">
-                        {Math.round(similarity * 100)}% Sim
-                      </span>
+                    <div className="aspect-[2/3] relative w-full overflow-hidden bg-neutral-800">
+                      {simMovie.posterUrl ? (
+                        <img
+                          src={simMovie.posterUrl}
+                          alt={simMovie.title}
+                          className="w-full h-full object-cover group-hover/sim:scale-105 transition-transform duration-300"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="p-2 text-xs text-neutral-300 font-bold">{simMovie.title}</div>
+                      )}
+                      <div className="absolute top-1.5 right-1.5 bg-black/80 backdrop-blur-sm px-2 py-0.5 rounded-md text-[10px] font-black text-emerald-400 border border-emerald-500/30">
+                        {Math.round(similarity * 100)}% Match
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-gray-200 line-clamp-1 group-hover:text-indigo-400">
-                        {simMovie.title}
-                      </p>
-                      <p className="text-[10px] text-gray-500 font-mono">{simMovie.releaseYear}</p>
+                    <div className="p-2.5">
+                      <div className="text-xs font-bold text-white truncate">{simMovie.title}</div>
+                      <div className="text-[10px] text-neutral-400 flex items-center justify-between mt-1">
+                        <span>{simMovie.releaseYear}</span>
+                        <span className="text-amber-400 font-bold">★ {simMovie.rating.toFixed(1)}</span>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-
+            </div>
+          )}
         </div>
-
       </div>
     </div>
   );

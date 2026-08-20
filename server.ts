@@ -169,11 +169,13 @@ async function startServer() {
       id: u.id,
       username: u.username,
       email: u.email,
-      preferredGenres: u.preferredGenres,
-      ratingsCount: Object.keys(u.ratings).length,
-      favoritesCount: u.favorites.length,
-      likesCount: u.likes.length,
-      isNewUser: u.isNewUser
+      preferredGenres: u.preferredGenres || [],
+      selectedFavoriteMovieIds: u.selectedFavoriteMovieIds || [],
+      ratings: u.ratings || {},
+      favorites: u.favorites || [],
+      likes: u.likes || [],
+      watchHistory: u.watchHistory || [],
+      isNewUser: u.isNewUser || false
     }));
     res.json({ profiles });
   });
