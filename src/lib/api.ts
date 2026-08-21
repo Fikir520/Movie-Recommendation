@@ -55,6 +55,8 @@ export const DEFAULT_EVALUATION_METRICS: EvaluationMetrics = {
 
 export async function fetchMovies(params?: {
   genre?: string;
+  country?: string;
+  language?: string;
   sort?: string;
   limit?: number;
   q?: string;
@@ -62,6 +64,8 @@ export async function fetchMovies(params?: {
   try {
     const query = new URLSearchParams();
     if (params?.genre) query.set('genre', params.genre);
+    if (params?.country) query.set('country', params.country);
+    if (params?.language) query.set('language', params.language);
     if (params?.sort) query.set('sort', params.sort);
     if (params?.limit) query.set('limit', params.limit.toString());
     if (params?.q) query.set('q', params.q);
@@ -76,11 +80,20 @@ export async function fetchMovies(params?: {
     if (params?.genre && params.genre !== 'All') {
       list = list.filter((m) => m.genres.includes(params.genre!));
     }
+    if (params?.country && params.country !== 'All') {
+      list = list.filter((m) => m.country?.toLowerCase() === params.country!.toLowerCase());
+    }
+    if (params?.language && params.language !== 'All') {
+      list = list.filter((m) => m.language?.toLowerCase() === params.language!.toLowerCase());
+    }
     if (params?.q) {
       const q = params.q.toLowerCase();
       list = list.filter(
         (m) =>
           m.title.toLowerCase().includes(q) ||
+          (m.originalTitle && m.originalTitle.toLowerCase().includes(q)) ||
+          (m.country && m.country.toLowerCase().includes(q)) ||
+          (m.language && m.language.toLowerCase().includes(q)) ||
           m.director.toLowerCase().includes(q) ||
           m.genres.some((g) => g.toLowerCase().includes(q))
       );
@@ -112,6 +125,8 @@ export async function fetchMovieDetails(
 export async function searchMovies(params: {
   q?: string;
   genre?: string;
+  country?: string;
+  language?: string;
   minYear?: number;
   maxYear?: number;
   minRating?: number;
@@ -120,6 +135,8 @@ export async function searchMovies(params: {
     const query = new URLSearchParams();
     if (params.q) query.set('q', params.q);
     if (params.genre) query.set('genre', params.genre);
+    if (params.country) query.set('country', params.country);
+    if (params.language) query.set('language', params.language);
     if (params.minYear) query.set('minYear', params.minYear.toString());
     if (params.maxYear) query.set('maxYear', params.maxYear.toString());
     if (params.minRating) query.set('minRating', params.minRating.toString());
@@ -133,6 +150,12 @@ export async function searchMovies(params: {
     let list = [...MOVIES_DATABASE];
     if (params.genre && params.genre !== 'All') {
       list = list.filter((m) => m.genres.includes(params.genre!));
+    }
+    if (params.country && params.country !== 'All') {
+      list = list.filter((m) => m.country?.toLowerCase() === params.country!.toLowerCase());
+    }
+    if (params.language && params.language !== 'All') {
+      list = list.filter((m) => m.language?.toLowerCase() === params.language!.toLowerCase());
     }
     if (params.q) {
       const q = params.q.toLowerCase();
@@ -291,6 +314,13 @@ export async function updateProfile(payload: {
   preferredGenres?: string[];
   selectedFavoriteMovieIds?: string[];
   newPassword?: string;
+  language?: string;
+  country?: string;
+  preferredLanguages?: string[];
+  preferredCountries?: string[];
+  themeMode?: 'dark' | 'cinematic' | 'amoled';
+  recommendationPersonalization?: boolean;
+  historyTracking?: boolean;
 }): Promise<UserProfile> {
   try {
     const res = await fetch('/api/auth/update-profile', {
@@ -320,8 +350,41 @@ export async function updateProfile(payload: {
       favorites: payload.selectedFavoriteMovieIds || [],
       likes: payload.selectedFavoriteMovieIds || [],
       watchHistory: [],
+      language: payload.language || 'en',
+      country: payload.country || 'Ethiopia',
+      preferredLanguages: payload.preferredLanguages || [],
+      preferredCountries: payload.preferredCountries || [],
+      themeMode: payload.themeMode || 'cinematic',
+      recommendationPersonalization: payload.recommendationPersonalization ?? true,
+      historyTracking: payload.historyTracking ?? true,
       isNewUser: false
     };
+  }
+}
+
+export async function clearWatchHistory(userId: string): Promise<{ success: boolean; user?: UserProfile }> {
+  try {
+    const res = await fetch('/api/user/clear-history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to clear history');
+    const currentAuth = getStoredAuth();
+    if (currentAuth && currentAuth.user.id === userId && data.user) {
+      setStoredAuth({ ...currentAuth, user: data.user });
+    }
+    return data;
+  } catch (err) {
+    console.warn('clearWatchHistory fallback:', err);
+    const currentAuth = getStoredAuth();
+    if (currentAuth && currentAuth.user.id === userId) {
+      const updatedUser = { ...currentAuth.user, watchHistory: [] };
+      setStoredAuth({ ...currentAuth, user: updatedUser });
+      return { success: true, user: updatedUser };
+    }
+    return { success: true };
   }
 }
 

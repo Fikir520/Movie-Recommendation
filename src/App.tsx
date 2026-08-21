@@ -12,7 +12,9 @@ import {
   Compass,
   Cpu,
   LogIn,
-  UserPlus
+  UserPlus,
+  Globe,
+  Settings
 } from 'lucide-react';
 import { Movie, UserProfile, RecommendationScore } from './types.js';
 import {
@@ -22,7 +24,8 @@ import {
   toggleLike,
   submitRating,
   getStoredAuth,
-  clearStoredAuth
+  clearStoredAuth,
+  updateProfile
 } from './lib/api.js';
 import { MOVIES_DATABASE } from './data/movies.js';
 import { Navbar } from './components/Navbar.js';
@@ -33,6 +36,8 @@ import { TrailerModal } from './components/TrailerModal.js';
 import { DiscoverView } from './components/DiscoverView.js';
 import { RecommendationsView } from './components/RecommendationsView.js';
 import { MyListView } from './components/MyListView.js';
+import { SettingsView } from './components/SettingsView.js';
+import { BrowseByCountryRow } from './components/BrowseByCountryRow.js';
 import { AlgorithmLabView } from './components/AlgorithmLabView.js';
 import { ColdStartModal } from './components/ColdStartModal.js';
 import { WhyThisMovieModal } from './components/WhyThisMovieModal.js';
@@ -40,9 +45,12 @@ import { AtmosphericBackground } from './components/AtmosphericBackground.js';
 import { AuthModal, AuthMode } from './components/AuthModal.js';
 import { UserProfileModal } from './components/UserProfileModal.js';
 import { getGenreTheme } from './lib/genreThemes.js';
+import { I18nProvider, useI18n, LanguageCode } from './lib/i18n.js';
 
-export function App() {
-  const [currentTab, setCurrentTab] = useState<'home' | 'discover' | 'recommendations' | 'mylist' | 'lab'>('home');
+function AppContent() {
+  const { t, language, isRTL } = useI18n();
+
+  const [currentTab, setCurrentTab] = useState<'home' | 'discover' | 'recommendations' | 'mylist' | 'settings' | 'lab'>('home');
   const [allMovies, setAllMovies] = useState<Movie[]>(MOVIES_DATABASE);
 
   // Authentication State
@@ -63,6 +71,7 @@ export function App() {
   const [isColdStartOpen, setIsColdStartOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
+  const [selectedCountryFilter, setSelectedCountryFilter] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // 1. Initial Load: Movies
@@ -98,7 +107,7 @@ export function App() {
       .catch((err) => {
         console.error('Failed to load recommendations:', err);
       });
-  }, [currentUser?.id, allMovies]);
+  }, [currentUser?.id, currentUser?.country, currentUser?.preferredGenres, allMovies]);
 
   // Derive active Genre Theme
   const activeGenreName = useMemo(() => {
@@ -121,7 +130,6 @@ export function App() {
   const handleAuthSuccess = (user: UserProfile, isNewRegistration: boolean = false) => {
     setCurrentUser(user);
     if (isNewRegistration) {
-      // Prompt user to pick genres & seeds on cold start
       setTimeout(() => {
         setIsColdStartOpen(true);
       }, 300);
@@ -185,6 +193,11 @@ export function App() {
     }
   };
 
+  const handleSelectCountryBrowse = (countryName: string) => {
+    setSelectedCountryFilter(countryName);
+    setCurrentTab('discover');
+  };
+
   // Curated Row Datasets
   const safePreferredGenres = currentUser?.preferredGenres?.length
     ? currentUser.preferredGenres
@@ -203,6 +216,52 @@ export function App() {
     [allMovies]
   );
 
+  // Dedicated Regional & Country Movie Subsets
+  const ethiopianMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'Ethiopia'),
+    [allMovies]
+  );
+
+  const africanMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'Nigeria' || (m.region === 'Africa' && m.country !== 'Ethiopia')),
+    [allMovies]
+  );
+
+  const koreanMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'South Korea'),
+    [allMovies]
+  );
+
+  const japaneseMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'Japan'),
+    [allMovies]
+  );
+
+  const indianMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'India'),
+    [allMovies]
+  );
+
+  const arabMovies = useMemo(
+    () => allMovies.filter((m) => m.language === 'Arabic' || m.country === 'Egypt'),
+    [allMovies]
+  );
+
+  const hollywoodMovies = useMemo(
+    () => allMovies.filter((m) => m.country === 'United States'),
+    [allMovies]
+  );
+
+  const worldCinemaMovies = useMemo(
+    () =>
+      allMovies.filter((m) =>
+        ['France', 'Germany', 'Italy', 'Spain', 'Brazil', 'Mexico', 'Turkey', 'China', 'United Kingdom', 'Canada', 'Australia'].includes(
+          m.country
+        )
+      ),
+    [allMovies]
+  );
+
   const primaryGenreMovies = useMemo(
     () =>
       allMovies.filter((m) =>
@@ -213,20 +272,10 @@ export function App() {
     [allMovies, safePreferredGenres]
   );
 
-  const secondaryGenreMovies = useMemo(
-    () =>
-      allMovies.filter((m) =>
-        safePreferredGenres[1]
-          ? (m.genres || []).includes(safePreferredGenres[1])
-          : (m.genres || []).includes('Drama')
-      ),
-    [allMovies, safePreferredGenres]
-  );
-
   const isAuthenticated = !!currentUser && currentUser.id !== 'guest';
 
   return (
-    <div className="min-h-screen bg-[#070709] text-neutral-100 font-sans selection:bg-amber-400 selection:text-black flex flex-col relative overflow-x-hidden">
+    <div className={`min-h-screen bg-[#070709] text-neutral-100 font-sans selection:bg-amber-400 selection:text-black flex flex-col relative overflow-x-hidden ${isRTL ? 'text-right' : 'text-left'}`}>
       {/* Dynamic Atmospheric Canvas Background */}
       <AtmosphericBackground theme={activeTheme} />
 
@@ -235,7 +284,10 @@ export function App() {
         currentTab={currentTab}
         onSelectTab={(tab) => {
           setCurrentTab(tab);
-          if (tab !== 'discover') setSelectedGenre(null);
+          if (tab !== 'discover') {
+            setSelectedGenre(null);
+            setSelectedCountryFilter(null);
+          }
         }}
         currentUser={currentUser}
         onOpenAuth={handleOpenAuth}
@@ -266,10 +318,10 @@ export function App() {
                 onToggleWatchlist={handleToggleWatchlist}
                 onToggleLike={handleToggleLike}
                 explanationSnippet={
-                  topRecommendations[0]?.explanationSnippet ||
+                  topRecommendations[0]?.explanation ||
                   (isAuthenticated
-                    ? `Personalized selection based on your taste in ${safePreferredGenres.join(' & ')} cinema.`
-                    : 'Discover cinematic masterpieces powered by intelligent hybrid content and collaborative models.')
+                    ? `Personalized selection based on your taste profile and global cinematic preferences.`
+                    : t.home.guestBannerDesc)
                 }
                 activeTheme={activeTheme}
               />
@@ -277,18 +329,18 @@ export function App() {
 
             {/* Guest Banner if not authenticated */}
             {!isAuthenticated && (
-              <div className="max-w-7xl mx-auto px-6 sm:px-12">
+              <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12">
                 <div className="p-6 rounded-3xl bg-neutral-900/80 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 backdrop-blur-xl shadow-2xl">
                   <div className="space-y-1 text-center sm:text-left">
                     <div className="flex items-center justify-center sm:justify-start gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Welcome to CineMatch</span>
+                      <span>{t.nav.welcome} to CineMatch PRO</span>
                     </div>
                     <h3 className="text-xl font-black text-white font-serif">
-                      Discover Movies Tailored to Your Taste
+                      {t.home.guestBannerTitle}
                     </h3>
                     <p className="text-xs text-neutral-400 max-w-lg">
-                      Create an account to build your personal watchlist, rate films, and receive custom hybrid AI recommendations.
+                      {t.home.guestBannerDesc}
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -297,14 +349,14 @@ export function App() {
                       onClick={() => handleOpenAuth('signin')}
                       className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-all cursor-pointer"
                     >
-                      Sign In
+                      {t.nav.signIn}
                     </button>
                     <button
                       id="guest-banner-signup-btn"
                       onClick={() => handleOpenAuth('signup')}
                       className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-90 text-black font-black text-xs shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
                     >
-                      Create Account
+                      {t.nav.createAccount}
                     </button>
                   </div>
                 </div>
@@ -314,9 +366,9 @@ export function App() {
             {/* Row 1: Top Picks For You */}
             {topRecommendations.length > 0 && (
               <MovieRow
-                title={isAuthenticated ? `Top Recommendations for ${currentUser?.name || currentUser?.username}` : 'Featured Top Picks'}
-                subtitle={isAuthenticated ? 'Personalized matching based on your taste profile and history' : 'Popular titles with high algorithmic similarity'}
-                badge="Curated Picks"
+                title={isAuthenticated ? `${t.home.topRecommendations} (${currentUser?.name || currentUser?.username})` : t.home.curatedPicks}
+                subtitle={t.home.topRecSubtitle}
+                badge={t.home.curatedPicks}
                 movies={topRecommendations}
                 userFavorites={userFavorites}
                 userLikes={userLikes}
@@ -331,10 +383,10 @@ export function App() {
               />
             )}
 
-            {/* Row 2: Trending Blockbusters */}
+            {/* Row 2: Trending Masterpieces */}
             <MovieRow
-              title="Trending Masterpieces"
-              subtitle="Popular films captivating audiences worldwide"
+              title={t.home.trending}
+              subtitle={t.home.trendingSubtitle}
               movies={trendingMovies}
               userFavorites={userFavorites}
               userLikes={userLikes}
@@ -348,12 +400,13 @@ export function App() {
               activeTheme={activeTheme}
             />
 
-            {/* Row 3: Primary Genre Row */}
-            {primaryGenreMovies.length > 0 && (
+            {/* Row 3: Dedicated ETHIOPIAN CINEMA 🇪🇹 Row */}
+            {ethiopianMovies.length > 0 && (
               <MovieRow
-                title={`Curated in ${safePreferredGenres[0] || 'Science Fiction'}`}
-                subtitle={`Top-rated cinematic journeys in ${safePreferredGenres[0] || 'Science Fiction'}`}
-                movies={primaryGenreMovies}
+                title={t.home.ethiopianCinema}
+                subtitle={t.home.ethiopianSubtitle}
+                badge="Ethiopian Showcase 🇪🇹"
+                movies={ethiopianMovies}
                 userFavorites={userFavorites}
                 userLikes={userLikes}
                 userRatings={userRatings}
@@ -367,44 +420,147 @@ export function App() {
               />
             )}
 
-            {/* Row 4: Secondary Genre Row */}
-            {secondaryGenreMovies.length > 0 && (
-              <MovieRow
-                title={`Curated in ${safePreferredGenres[1] || 'Action'}`}
-                subtitle="Unforgettable storytelling, performances, and spectacle"
-                movies={secondaryGenreMovies}
-                userFavorites={userFavorites}
-                userLikes={userLikes}
-                userRatings={userRatings}
-                onSelectMovie={(m) => setSelectedMovieForModal(m)}
-                onToggleWatchlist={handleToggleWatchlist}
-                onToggleLike={handleToggleLike}
-                onRateMovie={handleRateMovie}
-                onPlayTrailer={(m) => setTrailerMovie(m)}
-                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
-                activeTheme={activeTheme}
-              />
-            )}
-
-            {/* Row 5: Critically Acclaimed & Top Rated */}
-            <MovieRow
-              title="Critically Acclaimed & Essential Cinema"
-              subtitle="Highest community rated films on CineMatch"
-              movies={topRatedMovies}
-              userFavorites={userFavorites}
-              userLikes={userLikes}
-              userRatings={userRatings}
-              onSelectMovie={(m) => setSelectedMovieForModal(m)}
-              onToggleWatchlist={handleToggleWatchlist}
-              onToggleLike={handleToggleLike}
-              onRateMovie={handleRateMovie}
-              onPlayTrailer={(m) => setTrailerMovie(m)}
-              onWhyThisMovie={(m) => setWhyMovieForModal(m)}
-              activeTheme={activeTheme}
+            {/* Row 4: Interactive Browse by Country Section */}
+            <BrowseByCountryRow
+              allMovies={allMovies}
+              onSelectCountry={handleSelectCountryBrowse}
             />
 
+            {/* Row 5: AFRICAN CINEMA 🌍 */}
+            {africanMovies.length > 0 && (
+              <MovieRow
+                title={t.home.africanCinema}
+                subtitle={t.home.africanSubtitle}
+                movies={africanMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 6: KOREAN CINEMA 🇰🇷 */}
+            {koreanMovies.length > 0 && (
+              <MovieRow
+                title={t.home.koreanCinema}
+                subtitle={t.home.koreanSubtitle}
+                movies={koreanMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 7: JAPANESE CINEMA 🇯🇵 */}
+            {japaneseMovies.length > 0 && (
+              <MovieRow
+                title={t.home.japaneseCinema}
+                subtitle={t.home.japaneseSubtitle}
+                movies={japaneseMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 8: INDIAN CINEMA 🇮🇳 */}
+            {indianMovies.length > 0 && (
+              <MovieRow
+                title={t.home.indianCinema}
+                subtitle={t.home.indianSubtitle}
+                movies={indianMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 9: ARAB CINEMA 🌙 */}
+            {arabMovies.length > 0 && (
+              <MovieRow
+                title={t.home.arabCinema}
+                subtitle={t.home.arabSubtitle}
+                movies={arabMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 10: HOLLYWOOD & HIGHLIGHTS 🇺🇸 */}
+            {hollywoodMovies.length > 0 && (
+              <MovieRow
+                title={t.home.hollywoodCinema}
+                subtitle={t.home.hollywoodSubtitle}
+                movies={hollywoodMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
+            {/* Row 11: WORLD CINEMA MASTERS 🌍 */}
+            {worldCinemaMovies.length > 0 && (
+              <MovieRow
+                title={t.home.worldCinema}
+                subtitle={t.home.worldSubtitle}
+                movies={worldCinemaMovies}
+                userFavorites={userFavorites}
+                userLikes={userLikes}
+                userRatings={userRatings}
+                onSelectMovie={(m) => setSelectedMovieForModal(m)}
+                onToggleWatchlist={handleToggleWatchlist}
+                onToggleLike={handleToggleLike}
+                onRateMovie={handleRateMovie}
+                onPlayTrailer={(m) => setTrailerMovie(m)}
+                onWhyThisMovie={(m) => setWhyMovieForModal(m)}
+                activeTheme={activeTheme}
+              />
+            )}
+
             {/* Subtle Footer CTA for Technical Lab */}
-            <div className="max-w-7xl mx-auto px-6 sm:px-12 pt-8">
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-8">
               <div className="p-8 rounded-3xl bg-neutral-900/60 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-6 backdrop-blur-md shadow-2xl">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2 text-neutral-400 text-xs font-bold uppercase tracking-wider">
@@ -412,10 +568,10 @@ export function App() {
                     <span>Algorithmic Architecture</span>
                   </div>
                   <h3 className="text-xl sm:text-2xl font-black text-white font-serif">
-                    Explore the AI Algorithm & Analytics Lab
+                    {t.home.labBannerTitle}
                   </h3>
                   <p className="text-xs text-neutral-400 max-w-xl leading-relaxed">
-                    Inspect the TF-IDF feature vectors, SVD latent matrices, interactive weights simulator, and Gemini grounded prompts.
+                    {t.home.labBannerDesc}
                   </p>
                 </div>
                 <button
@@ -423,8 +579,8 @@ export function App() {
                   onClick={() => setCurrentTab('lab')}
                   className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-extrabold text-xs shadow-xl whitespace-nowrap transition-all hover:bg-neutral-200 cursor-pointer"
                 >
-                  <span>Open Algorithm Lab</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>{t.home.openLab}</span>
+                  <ArrowRight className={`w-4 h-4 ${isRTL ? 'rotate-180' : ''}`} />
                 </button>
               </div>
             </div>
@@ -446,6 +602,7 @@ export function App() {
             initialSearchQuery={searchQuery}
             selectedGenre={selectedGenre}
             onSelectGenre={handleSelectGenreFilter}
+            initialCountry={selectedCountryFilter}
             activeTheme={activeTheme}
           />
         )}
@@ -479,6 +636,16 @@ export function App() {
             onPlayTrailer={(m) => setTrailerMovie(m)}
             onWhyThisMovie={(m) => setWhyMovieForModal(m)}
             onNavigateToDiscover={() => setCurrentTab('discover')}
+            onOpenAuth={handleOpenAuth}
+            activeTheme={activeTheme}
+          />
+        )}
+
+        {currentTab === 'settings' && (
+          <SettingsView
+            currentUser={currentUser}
+            onProfileUpdated={(updated) => setCurrentUser(updated)}
+            onOpenColdStart={() => setIsColdStartOpen(true)}
             onOpenAuth={handleOpenAuth}
             activeTheme={activeTheme}
           />
@@ -578,7 +745,7 @@ export function App() {
       )}
 
       {/* Modern Footer with TMDB Attribution & Engine Details */}
-      <footer className="w-full border-t border-white/10 bg-[#060608]/90 py-12 px-6 sm:px-12 text-xs text-neutral-500 relative z-10 backdrop-blur-md">
+      <footer className="w-full border-t border-white/10 bg-[#060608]/90 py-12 px-4 sm:px-8 lg:px-12 text-xs text-neutral-500 relative z-10 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
           <div className="space-y-1.5">
             <div className="flex items-center justify-center md:justify-start gap-2">
@@ -608,6 +775,17 @@ export function App() {
         </div>
       </footer>
     </div>
+  );
+}
+
+export function App() {
+  const saved = getStoredAuth();
+  const userLang = saved?.user?.language;
+
+  return (
+    <I18nProvider userLanguage={userLang}>
+      <AppContent />
+    </I18nProvider>
   );
 }
 

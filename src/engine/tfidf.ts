@@ -40,18 +40,22 @@ export class TFIDFEngine {
   }
 
   /**
-   * Combines all movie text attributes into a unified representation with feature weighting
+   * Combines all movie text attributes into a unified representation with feature weighting,
+   * including genres, keywords, directors, cast, tags, country of origin, and language.
    */
   public extractMovieContent(movie: Movie): string {
-    const titleRepeated = `${movie.title} `.repeat(3); // Higher weight on title
-    const genresRepeated = movie.genres.map(g => `${g} `.repeat(3)).join(' ');
-    const keywordsRepeated = movie.keywords.map(k => `${k} `.repeat(2)).join(' ');
-    const directorRepeated = `${movie.director} `.repeat(3);
-    const castJoined = movie.cast.join(' ');
-    const tagsJoined = movie.tags.map(t => `${t} `.repeat(2)).join(' ');
-    const description = movie.description;
+    const titleRepeated = `${movie.title} `.repeat(3);
+    const origTitle = movie.originalTitle ? `${movie.originalTitle} ` : '';
+    const genresRepeated = (movie.genres || []).map(g => `${g} `.repeat(3)).join(' ');
+    const keywordsRepeated = (movie.keywords || []).map(k => `${k} `.repeat(2)).join(' ');
+    const directorRepeated = movie.director ? `${movie.director} `.repeat(3) : '';
+    const castJoined = (movie.cast || []).join(' ');
+    const tagsJoined = (movie.tags || []).map(t => `${t} `.repeat(2)).join(' ');
+    const countryRepeated = movie.country ? `${movie.country} `.repeat(3) : '';
+    const languageRepeated = movie.language ? `${movie.language} `.repeat(3) : '';
+    const description = movie.description || '';
 
-    return `${titleRepeated} ${genresRepeated} ${keywordsRepeated} ${directorRepeated} ${castJoined} ${tagsJoined} ${description}`;
+    return `${titleRepeated} ${origTitle} ${genresRepeated} ${countryRepeated} ${languageRepeated} ${keywordsRepeated} ${directorRepeated} ${castJoined} ${tagsJoined} ${description}`;
   }
 
   public buildIndex(): void {
@@ -205,7 +209,8 @@ export class TFIDFEngine {
   }
 
   /**
-   * Constructs a user profile TF-IDF vector based on preferred genres, favorite movies, and rated movies.
+   * Constructs a user profile TF-IDF vector based on preferred genres, countries, languages,
+   * favorite movies, and rated titles.
    * Calculates cosine similarity between user vector and each candidate movie.
    */
   public calculateContentScores(
@@ -214,6 +219,9 @@ export class TFIDFEngine {
       favoriteMovieIds: string[];
       ratings: Record<string, number>;
       likes: string[];
+      country?: string;
+      preferredCountries?: string[];
+      preferredLanguages?: string[];
     }
   ): Map<string, { score: number; matchedGenres: string[]; matchedKeywords: string[]; similarMovies: { movieId: string; movieTitle: string; similarity: number }[] }> {
     const vocabSize = this.vocabList.length;
@@ -221,7 +229,7 @@ export class TFIDFEngine {
     const movieMap = new Map(this.movies.map(m => [m.id, m]));
 
     // 1. Incorporate preferred genres (high weight for cold-start / general taste)
-    for (const genre of userPreferences.preferredGenres) {
+    for (const genre of userPreferences.preferredGenres || []) {
       const genreTokens = this.tokenize(`${genre} `.repeat(3));
       for (const t of genreTokens) {
         const idx = this.vocabulary.get(t);
@@ -232,8 +240,36 @@ export class TFIDFEngine {
       }
     }
 
-    // 2. Incorporate explicit favorites & likes
-    const likedSet = new Set([...userPreferences.favoriteMovieIds, ...userPreferences.likes]);
+    // 2. Incorporate preferred countries (boost without locking)
+    const targetCountries = [
+      ...(userPreferences.country ? [userPreferences.country] : []),
+      ...(userPreferences.preferredCountries || [])
+    ];
+    for (const c of targetCountries) {
+      const cTokens = this.tokenize(`${c} `.repeat(2));
+      for (const t of cTokens) {
+        const idx = this.vocabulary.get(t);
+        if (idx !== undefined) {
+          const idf = this.idfMap.get(t) || 1;
+          userVector[idx] += 1.5 * idf;
+        }
+      }
+    }
+
+    // 3. Incorporate preferred languages
+    for (const l of userPreferences.preferredLanguages || []) {
+      const lTokens = this.tokenize(`${l} `.repeat(2));
+      for (const t of lTokens) {
+        const idx = this.vocabulary.get(t);
+        if (idx !== undefined) {
+          const idf = this.idfMap.get(t) || 1;
+          userVector[idx] += 1.2 * idf;
+        }
+      }
+    }
+
+    // 4. Incorporate explicit favorites & likes
+    const likedSet = new Set([...(userPreferences.favoriteMovieIds || []), ...(userPreferences.likes || [])]);
     for (const mId of likedSet) {
       const mVec = this.docVectors.get(mId);
       if (mVec) {
@@ -243,8 +279,8 @@ export class TFIDFEngine {
       }
     }
 
-    // 3. Incorporate ratings (positive ratings add positive weight, negative subtract/dampen)
-    for (const [mId, rating] of Object.entries(userPreferences.ratings)) {
+    // 5. Incorporate ratings (positive ratings add positive weight, negative subtract/dampen)
+    for (const [mId, rating] of Object.entries(userPreferences.ratings || {})) {
       const mVec = this.docVectors.get(mId);
       if (mVec) {
         // Center rating around 3.0 (e.g. 5 gives +2 weight, 1 gives -2 weight)
@@ -279,7 +315,15 @@ export class TFIDFEngine {
       // Genre overlap bonus
       const matchedGenres = (movie.genres || []).filter(g => (userPreferences.preferredGenres || []).includes(g));
       if (matchedGenres.length > 0) {
-        score += (matchedGenres.length * 0.05);
+        score += (matchedGenres.length * 0.04);
+      }
+
+      // Country / Region affinity bonus (gentle boost)
+      if (userPreferences.country && movie.country === userPreferences.country) {
+        score += 0.05;
+      }
+      if ((userPreferences.preferredCountries || []).includes(movie.country)) {
+        score += 0.03;
       }
 
       // Cap at 1.0

@@ -12,6 +12,7 @@ import {
 import { Movie, UserProfile } from '../types.js';
 import { MovieCard } from './MovieCard.js';
 import { GenreTheme } from '../lib/genreThemes.js';
+import { useI18n } from '../lib/i18n.js';
 
 interface MyListViewProps {
   currentUser: UserProfile | null;
@@ -40,6 +41,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
   onOpenAuth,
   activeTheme
 }) => {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<'watchlist' | 'liked' | 'rated' | 'history'>('watchlist');
 
   // If user is not logged in
@@ -72,16 +74,16 @@ export const MyListView: React.FC<MyListViewProps> = ({
 
   if (isGuest) {
     return (
-      <div className="max-w-4xl mx-auto px-6 sm:px-12 py-20 text-center space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-20 text-center space-y-6">
         <div className="w-16 h-16 rounded-3xl bg-neutral-900 border border-white/10 flex items-center justify-center mx-auto text-amber-400 shadow-2xl">
           <Bookmark className="w-8 h-8" />
         </div>
         <div className="space-y-2">
           <h2 className="text-3xl font-black text-white font-serif">
-            Your Personal Movie Library
+            {t.myList.guestTitle}
           </h2>
-          <p className="text-sm text-neutral-400 max-w-md mx-auto leading-relaxed">
-            Sign in to track your saved watchlist, liked films, star ratings, and watch history synchronized across all your devices.
+          <p className="text-xs sm:text-sm text-neutral-400 max-w-md mx-auto leading-relaxed">
+            {t.myList.guestDesc}
           </p>
         </div>
 
@@ -91,14 +93,14 @@ export const MyListView: React.FC<MyListViewProps> = ({
             className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-black font-extrabold text-xs shadow-xl hover:bg-neutral-200 transition-all cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
-            <span>Sign In</span>
+            <span>{t.nav.signIn}</span>
           </button>
           <button
             onClick={() => onOpenAuth?.('signup')}
             className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-90 text-black font-extrabold text-xs shadow-xl transition-all cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Create Free Account</span>
+            <span>{t.nav.createAccount}</span>
           </button>
         </div>
       </div>
@@ -106,14 +108,14 @@ export const MyListView: React.FC<MyListViewProps> = ({
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-6 sm:px-12 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 space-y-8">
       {/* Header */}
       <div>
         <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight font-serif">
-          My Library & Activity
+          {t.myList.title}
         </h2>
-        <p className="text-sm text-neutral-400 mt-1">
-          Your saved watchlist, liked masterpieces, personal ratings, and viewing history for {currentUser?.name || currentUser?.username}
+        <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+          {t.myList.subtitle} ({currentUser?.name || currentUser?.username})
         </p>
       </div>
 
@@ -128,7 +130,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
           }`}
         >
           <Bookmark className="w-3.5 h-3.5" />
-          <span>My List ({watchlistMovies.length})</span>
+          <span>{t.myList.watchlistTab} ({watchlistMovies.length})</span>
         </button>
 
         <button
@@ -140,7 +142,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
           }`}
         >
           <Heart className="w-3.5 h-3.5" />
-          <span>Liked Titles ({likedMovies.length})</span>
+          <span>{t.myList.likedTab} ({likedMovies.length})</span>
         </button>
 
         <button
@@ -152,7 +154,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
           }`}
         >
           <Star className="w-3.5 h-3.5" />
-          <span>Ratings ({ratedEntries.length})</span>
+          <span>{t.myList.ratedTab} ({ratedEntries.length})</span>
         </button>
 
         <button
@@ -164,7 +166,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
           }`}
         >
           <History className="w-3.5 h-3.5" />
-          <span>Watch History ({historyMovies.length})</span>
+          <span>{t.myList.historyTab} ({historyMovies.length})</span>
         </button>
       </div>
 
@@ -172,30 +174,13 @@ export const MyListView: React.FC<MyListViewProps> = ({
       <div>
         {activeTab === 'watchlist' && (
           <div>
-            {watchlistMovies.length === 0 ? (
-              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
-                <Bookmark className="w-12 h-12 text-neutral-600 mx-auto" />
-                <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-white">Your watchlist is currently empty</h3>
-                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    Explore trending movies and click the bookmark button on any movie card to save it here.
-                  </p>
-                </div>
-                <button
-                  onClick={onNavigateToDiscover}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Discover Movies</span>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+            {watchlistMovies.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
                 {watchlistMovies.map((movie) => (
                   <MovieCard
                     key={movie.id}
                     movie={movie}
-                    isWatchlisted={safeFavorites.includes(movie.id)}
+                    isWatchlisted={true}
                     isLiked={safeLikes.includes(movie.id)}
                     userRating={safeRatings[movie.id]}
                     onSelect={onSelectMovie}
@@ -207,6 +192,22 @@ export const MyListView: React.FC<MyListViewProps> = ({
                     activeTheme={activeTheme}
                   />
                 ))}
+              </div>
+            ) : (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Bookmark className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">{t.myList.emptyWatchlist}</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    {t.myList.emptyWatchlistDesc}
+                  </p>
+                </div>
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer shadow-lg"
+                >
+                  {t.myList.discoverBtn}
+                </button>
               </div>
             )}
           </div>
@@ -214,31 +215,14 @@ export const MyListView: React.FC<MyListViewProps> = ({
 
         {activeTab === 'liked' && (
           <div>
-            {likedMovies.length === 0 ? (
-              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
-                <Heart className="w-12 h-12 text-neutral-600 mx-auto" />
-                <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-white">No liked movies yet</h3>
-                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    Tap the heart icon on films you love to train your content-based AI profile.
-                  </p>
-                </div>
-                <button
-                  onClick={onNavigateToDiscover}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Explore Movies</span>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+            {likedMovies.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
                 {likedMovies.map((movie) => (
                   <MovieCard
                     key={movie.id}
                     movie={movie}
                     isWatchlisted={safeFavorites.includes(movie.id)}
-                    isLiked={safeLikes.includes(movie.id)}
+                    isLiked={true}
                     userRating={safeRatings[movie.id]}
                     onSelect={onSelectMovie}
                     onToggleWatchlist={onToggleWatchlist}
@@ -250,31 +234,30 @@ export const MyListView: React.FC<MyListViewProps> = ({
                   />
                 ))}
               </div>
+            ) : (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Heart className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">{t.myList.emptyLiked}</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    {t.myList.emptyLikedDesc}
+                  </p>
+                </div>
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer shadow-lg"
+                >
+                  {t.myList.discoverBtn}
+                </button>
+              </div>
             )}
           </div>
         )}
 
         {activeTab === 'rated' && (
           <div>
-            {ratedEntries.length === 0 ? (
-              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
-                <Star className="w-12 h-12 text-neutral-600 mx-auto" />
-                <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-white">No rated movies yet</h3>
-                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    Rate movies 1 to 5 stars to calibrate your collaborative filtering matrix.
-                  </p>
-                </div>
-                <button
-                  onClick={onNavigateToDiscover}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Start Rating</span>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+            {ratedEntries.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
                 {ratedEntries.map(({ movie, rating }) => (
                   <div key={movie.id} className="relative group">
                     <MovieCard
@@ -290,12 +273,24 @@ export const MyListView: React.FC<MyListViewProps> = ({
                       onWhyThisMovie={onWhyThisMovie}
                       activeTheme={activeTheme}
                     />
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md border border-amber-400/40 text-amber-400 text-[10px] font-black flex items-center gap-1 z-20 pointer-events-none">
-                      <Star className="w-3 h-3 fill-amber-400" />
-                      <span>{rating} / 5</span>
-                    </div>
                   </div>
                 ))}
+              </div>
+            ) : (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <Star className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">{t.myList.emptyRated}</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    {t.myList.emptyRatedDesc}
+                  </p>
+                </div>
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer shadow-lg"
+                >
+                  {t.myList.discoverBtn}
+                </button>
               </div>
             )}
           </div>
@@ -303,18 +298,8 @@ export const MyListView: React.FC<MyListViewProps> = ({
 
         {activeTab === 'history' && (
           <div>
-            {historyMovies.length === 0 ? (
-              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
-                <History className="w-12 h-12 text-neutral-600 mx-auto" />
-                <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-white">No viewing history recorded</h3>
-                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    Movies you interact with and watch trailers for will be logged here.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+            {historyMovies.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
                 {historyMovies.map((movie) => (
                   <MovieCard
                     key={movie.id}
@@ -331,6 +316,22 @@ export const MyListView: React.FC<MyListViewProps> = ({
                     activeTheme={activeTheme}
                   />
                 ))}
+              </div>
+            ) : (
+              <div className="text-center py-20 bg-neutral-900/40 rounded-3xl border border-white/5 space-y-4">
+                <History className="w-12 h-12 text-neutral-600 mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-white">{t.myList.emptyHistory}</h3>
+                  <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                    {t.myList.emptyHistoryDesc}
+                  </p>
+                </div>
+                <button
+                  onClick={onNavigateToDiscover}
+                  className="px-5 py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer shadow-lg"
+                >
+                  {t.myList.discoverBtn}
+                </button>
               </div>
             )}
           </div>

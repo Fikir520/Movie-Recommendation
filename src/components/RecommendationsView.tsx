@@ -15,6 +15,7 @@ import { Movie, RecommendationScore, UserProfile } from '../types.js';
 import { fetchRecommendations } from '../lib/api.js';
 import { MovieCard } from './MovieCard.js';
 import { GenreTheme } from '../lib/genreThemes.js';
+import { useI18n } from '../lib/i18n.js';
 
 interface RecommendationsViewProps {
   currentUser: UserProfile | null;
@@ -47,6 +48,8 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
   onOpenAuth,
   activeTheme
 }) => {
+  const { t, isRTL } = useI18n();
+
   const safeFavorites = userFavorites || currentUser?.favorites || [];
   const safeLikes = userLikes || currentUser?.likes || [];
   const safeRatings = userRatings || currentUser?.ratings || {};
@@ -90,21 +93,22 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
     filterWatched,
     selectedGenre,
     Object.keys(currentUser?.ratings || {}).length,
-    (currentUser?.likes || []).length
+    (currentUser?.likes || []).length,
+    currentUser?.country
   ]);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 sm:px-12 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-10 space-y-8">
       {/* Guest CTA Banner */}
       {isGuest && (
         <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-500/15 via-rose-500/15 to-violet-600/15 border border-white/10 flex flex-col md:flex-row items-center justify-between gap-4 backdrop-blur-md">
           <div className="space-y-1 text-center md:text-left">
             <h3 className="text-lg font-black text-white font-serif flex items-center justify-center md:justify-start gap-2">
               <Sparkles className="w-4 h-4 text-amber-400" />
-              <span>Unlock Personalized Movie Recommendations</span>
+              <span>{t.recommendations.guestBannerTitle}</span>
             </h3>
             <p className="text-xs text-neutral-300 max-w-xl">
-              Sign in or create an account to calibrate your custom content vector, rate films, and discover cinema tailored specifically to your taste.
+              {t.recommendations.guestBannerDesc}
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -112,13 +116,13 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               onClick={() => onOpenAuth?.('signin')}
               className="px-4 py-2 rounded-xl bg-white text-black text-xs font-bold hover:bg-neutral-200 transition-all cursor-pointer"
             >
-              Sign In
+              {t.nav.signIn}
             </button>
             <button
               onClick={() => onOpenAuth?.('signup')}
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-black text-xs font-bold hover:opacity-90 transition-all cursor-pointer shadow-lg"
             >
-              Create Account
+              {t.nav.createAccount}
             </button>
           </div>
         </div>
@@ -132,14 +136,14 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             </span>
             <span className="text-xs uppercase font-bold text-neutral-300 tracking-wider">
-              Curated Match Stream
+              {t.home.curatedPicks}
             </span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight font-serif">
-            Top Recommendations {currentUser?.name ? `for ${currentUser.name}` : ''}
+            {t.recommendations.title} {currentUser?.name ? `(${currentUser.name})` : ''}
           </h2>
-          <p className="text-sm text-neutral-400 mt-1">
-            Grounded personalized selections tailored to your taste profile, favorites, and ratings
+          <p className="text-xs sm:text-sm text-neutral-400 mt-1 max-w-2xl leading-relaxed">
+            {t.recommendations.subtitle}
           </p>
         </div>
 
@@ -152,7 +156,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               title="Re-run Taste Profile Onboarding"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Taste Onboarding</span>
+              <span>{t.recommendations.tasteOnboarding}</span>
             </button>
           )}
 
@@ -165,7 +169,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>{showEngineTuner ? 'Close Engine Tuner' : 'Tune Weights'}</span>
+            <span>{showEngineTuner ? t.recommendations.closeTuner : t.recommendations.tuneWeights}</span>
           </button>
         </div>
       </div>
@@ -193,7 +197,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
               className="text-xs font-bold text-neutral-400 hover:text-white flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Reset Defaults</span>
+              <span>Reset</span>
             </button>
           </div>
 
@@ -202,10 +206,10 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             <div className="space-y-3">
               <div className="flex justify-between text-xs font-bold">
                 <span className="text-amber-400">
-                  Content TF-IDF ({Math.round(contentWeight * 100)}%)
+                  {t.recommendations.contentWeight} ({Math.round(contentWeight * 100)}%)
                 </span>
                 <span className="text-indigo-400">
-                  Collaborative SVD ({Math.round(collaborativeWeight * 100)}%)
+                  {t.recommendations.collabWeight} ({Math.round(collaborativeWeight * 100)}%)
                 </span>
               </div>
 
@@ -259,7 +263,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
                   className="w-4 h-4 rounded bg-neutral-950 border-white/20 text-amber-400 focus:ring-amber-400 cursor-pointer"
                 />
                 <label htmlFor="filter-watched-toggle" className="text-xs font-semibold text-neutral-300 cursor-pointer">
-                  Hide Watched & Rated Movies
+                  {t.recommendations.hideWatched}
                 </label>
               </div>
             </div>
@@ -274,10 +278,10 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             <Sparkles className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider">
-                Cold-Start Optimization Mode Active
+                {t.recommendations.coldStartActive}
               </h4>
               <p className="text-xs text-neutral-300 leading-relaxed">
-                Because your profile is new, recommendations are prioritized via TF-IDF Content Vector matching (95%) and genre affinity until you rate more films.
+                {t.recommendations.coldStartDesc}
               </p>
             </div>
           </div>
@@ -285,7 +289,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             onClick={onOpenColdStart}
             className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-black text-xs font-black hover:bg-amber-300 transition-all shrink-0 cursor-pointer shadow-md"
           >
-            Add Seeds
+            {t.recommendations.addSeeds}
           </button>
         </div>
       )}
@@ -326,7 +330,7 @@ export const RecommendationsView: React.FC<RecommendationsViewProps> = ({
             <MovieCard
               key={rec.movie.id}
               movie={rec.movie}
-              recommendation={rec}
+              matchScore={rec.finalScore}
               isWatchlisted={safeFavorites.includes(rec.movie.id)}
               isLiked={safeLikes.includes(rec.movie.id)}
               userRating={safeRatings[rec.movie.id]}

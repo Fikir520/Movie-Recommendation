@@ -18,7 +18,8 @@ export class HybridRecommendationEngine {
   ) {}
 
   /**
-   * Generates hybrid recommendations for a given user profile
+   * Generates hybrid recommendations for a given user profile, factoring in multicultural
+   * country and language signals alongside genres, ratings, and SVD collaborative matrices.
    */
   public recommend(
     userProfile: UserProfile,
@@ -39,7 +40,7 @@ export class HybridRecommendationEngine {
     const genreFilter = options?.genreFilter;
 
     // Determine Cold Start state
-    const totalInteractions = Object.keys(userProfile.ratings).length + userProfile.likes.length + userProfile.favorites.length;
+    const totalInteractions = Object.keys(userProfile.ratings || {}).length + (userProfile.likes || []).length + (userProfile.favorites || []).length;
     const isColdStart = totalInteractions <= 1;
 
     // Adjust effective weights for cold start
@@ -47,7 +48,7 @@ export class HybridRecommendationEngine {
     let effectiveCollabWeight = weights.collaborativeWeight;
 
     if (isColdStart) {
-      // For cold start users, rely predominantly on content & preference genres
+      // For cold start users, rely predominantly on content, country focus & preferred genres
       effectiveContentWeight = 0.95;
       effectiveCollabWeight = 0.05;
     } else if (totalInteractions < 4) {
@@ -61,12 +62,15 @@ export class HybridRecommendationEngine {
     effectiveContentWeight /= weightSum;
     effectiveCollabWeight /= weightSum;
 
-    // 1. Calculate Content Scores via TF-IDF & Cosine Similarity
+    // 1. Calculate Content Scores via TF-IDF & Cosine Similarity with International Signals
     const contentResults = this.tfidfEngine.calculateContentScores({
       preferredGenres: userProfile.preferredGenres || [],
       favoriteMovieIds: userProfile.selectedFavoriteMovieIds || [],
       ratings: userProfile.ratings || {},
-      likes: userProfile.likes || []
+      likes: userProfile.likes || [],
+      country: userProfile.country,
+      preferredCountries: userProfile.preferredCountries || [],
+      preferredLanguages: userProfile.preferredLanguages || []
     });
 
     // 2. Calculate Collaborative Scores via Matrix Factorization
@@ -112,7 +116,12 @@ export class HybridRecommendationEngine {
       let finalScore = (effectiveContentWeight * contentScore) + (effectiveCollabWeight * collaborativeScore);
 
       // Minor exploration bonus based on overall movie quality
-      finalScore += (movie.rating / 5.0) * weights.explorationRate;
+      finalScore += ((movie.rating || 7.0) / 10.0) * weights.explorationRate;
+
+      // Gentle boost if movie matches user's preferred country / language
+      if (userProfile.country && movie.country === userProfile.country) {
+        finalScore += 0.04;
+      }
 
       // Bound between 0 and 1
       finalScore = Math.max(0.01, Math.min(0.99, finalScore));
@@ -120,16 +129,18 @@ export class HybridRecommendationEngine {
       // Match percentage for UI display (e.g. 96% Match)
       const matchPercentage = Math.round(finalScore * 100);
 
-      // Generate concise algorithmic explanation baseline
+      // Generate concise algorithmic explanation baseline with regional awareness
       let explanation = '';
-      if (cData.similarMovies.length > 0 && cData.matchedGenres.length > 0) {
+      if (userProfile.country && movie.country === userProfile.country && cData.matchedGenres.length > 0) {
+        explanation = `Featured ${movie.country} cinema highlight aligning with your interest in ${cData.matchedGenres.slice(0, 2).join(' & ')}.`;
+      } else if (cData.similarMovies.length > 0 && cData.matchedGenres.length > 0) {
         explanation = `Matches your interest in ${cData.matchedGenres.slice(0, 2).join(' & ')} and shares themes with "${cData.similarMovies[0].movieTitle}".`;
       } else if (cData.matchedGenres.length > 0) {
         explanation = `Aligned with your preferred genres (${cData.matchedGenres.join(', ')}) with strong collaborative rating affinity.`;
       } else if (cData.similarMovies.length > 0) {
         explanation = `Highly similar in style and narrative tone to "${cData.similarMovies[0].movieTitle}".`;
       } else {
-        explanation = `Recommended based on similar viewer taste profiles and overall critical acclaim.`;
+        explanation = `Recommended based on similar viewer taste profiles and global critical acclaim.`;
       }
 
       results.push({

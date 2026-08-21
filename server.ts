@@ -92,17 +92,28 @@ async function startServer() {
 
   // 1. Get all movies with optional filters
   app.get('/api/movies', (req, res) => {
-    const { genre, sort, limit, q } = req.query;
+    const { genre, country, language, sort, limit, q } = req.query;
     let list = [...moviesStore];
 
     if (genre && typeof genre === 'string' && genre !== 'All') {
       list = list.filter(m => m.genres.includes(genre));
     }
 
+    if (country && typeof country === 'string' && country !== 'All') {
+      list = list.filter(m => m.country?.toLowerCase() === country.toLowerCase());
+    }
+
+    if (language && typeof language === 'string' && language !== 'All') {
+      list = list.filter(m => m.language?.toLowerCase() === language.toLowerCase());
+    }
+
     if (q && typeof q === 'string' && q.trim().length > 0) {
       const term = q.toLowerCase();
       list = list.filter(m =>
         m.title.toLowerCase().includes(term) ||
+        (m.originalTitle && m.originalTitle.toLowerCase().includes(term)) ||
+        (m.country && m.country.toLowerCase().includes(term)) ||
+        (m.language && m.language.toLowerCase().includes(term)) ||
         m.director.toLowerCase().includes(term) ||
         m.cast.some(c => c.toLowerCase().includes(term)) ||
         m.keywords.some(k => k.toLowerCase().includes(term)) ||
@@ -127,13 +138,16 @@ async function startServer() {
 
   // 2. Search movies with multi-criteria
   app.get('/api/movies/search', (req, res) => {
-    const { q, genre, minYear, maxYear, minRating } = req.query;
+    const { q, genre, country, language, minYear, maxYear, minRating } = req.query;
     let results = [...moviesStore];
 
     if (q && typeof q === 'string' && q.trim()) {
       const term = q.trim().toLowerCase();
       results = results.filter(m =>
         m.title.toLowerCase().includes(term) ||
+        (m.originalTitle && m.originalTitle.toLowerCase().includes(term)) ||
+        (m.country && m.country.toLowerCase().includes(term)) ||
+        (m.language && m.language.toLowerCase().includes(term)) ||
         m.director.toLowerCase().includes(term) ||
         m.cast.some(c => c.toLowerCase().includes(term)) ||
         m.keywords.some(k => k.toLowerCase().includes(term)) ||
@@ -144,6 +158,14 @@ async function startServer() {
 
     if (genre && typeof genre === 'string' && genre !== 'All') {
       results = results.filter(m => m.genres.includes(genre));
+    }
+
+    if (country && typeof country === 'string' && country !== 'All') {
+      results = results.filter(m => m.country?.toLowerCase() === country.toLowerCase());
+    }
+
+    if (language && typeof language === 'string' && language !== 'All') {
+      results = results.filter(m => m.language?.toLowerCase() === language.toLowerCase());
     }
 
     if (minYear) {
@@ -329,7 +351,20 @@ async function startServer() {
 
   // Auth: Update User Profile / Settings
   app.post('/api/auth/update-profile', (req, res) => {
-    const { userId, name, preferredGenres, selectedFavoriteMovieIds, newPassword } = req.body;
+    const {
+      userId,
+      name,
+      preferredGenres,
+      selectedFavoriteMovieIds,
+      newPassword,
+      language,
+      country,
+      preferredLanguages,
+      preferredCountries,
+      themeMode,
+      recommendationPersonalization,
+      historyTracking
+    } = req.body;
 
     const user = usersStore.get(userId);
     if (!user) {
@@ -356,6 +391,34 @@ async function startServer() {
       user.passwordHash = hashPassword(newPassword);
     }
 
+    if (language !== undefined) {
+      user.language = language;
+    }
+
+    if (country !== undefined) {
+      user.country = country;
+    }
+
+    if (preferredLanguages && Array.isArray(preferredLanguages)) {
+      user.preferredLanguages = preferredLanguages;
+    }
+
+    if (preferredCountries && Array.isArray(preferredCountries)) {
+      user.preferredCountries = preferredCountries;
+    }
+
+    if (themeMode !== undefined) {
+      user.themeMode = themeMode;
+    }
+
+    if (recommendationPersonalization !== undefined) {
+      user.recommendationPersonalization = recommendationPersonalization;
+    }
+
+    if (historyTracking !== undefined) {
+      user.historyTracking = historyTracking;
+    }
+
     user.isNewUser = false;
     refreshCollaborativeModel();
 
@@ -364,6 +427,17 @@ async function startServer() {
       message: 'Profile updated successfully',
       user: sanitizeUser(user)
     });
+  });
+
+  // Clear Watch History
+  app.post('/api/user/clear-history', (req, res) => {
+    const { userId } = req.body;
+    const user = usersStore.get(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    user.watchHistory = [];
+    res.json({ success: true, message: 'Watch history cleared', user: sanitizeUser(user) });
   });
 
   // 5. Get User Profiles list (for quick switching)
