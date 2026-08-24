@@ -50,7 +50,8 @@ import { I18nProvider, useI18n, LanguageCode } from './lib/i18n.js';
 function AppContent() {
   const { t, language, isRTL } = useI18n();
 
-  const [currentTab, setCurrentTab] = useState<'home' | 'discover' | 'recommendations' | 'mylist' | 'settings' | 'lab'>('home');
+export function App() {
+  const [currentTab, setCurrentTab] = useState<'home' | 'discover' | 'recommendations' | 'mylist' | 'lab'>('home');
   const [allMovies, setAllMovies] = useState<Movie[]>(MOVIES_DATABASE);
 
   // Authentication State
@@ -64,7 +65,7 @@ function AppContent() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const [topRecommendations, setTopRecommendations] = useState<RecommendationScore[]>([]);
-  const [heroMovie, setHeroMovie] = useState<Movie>(MOVIES_DATABASE[0]);
+  const [heroMovie, setHeroMovie] = useState<Movie | null>(null);
   const [selectedMovieForModal, setSelectedMovieForModal] = useState<Movie | null>(null);
   const [whyMovieForModal, setWhyMovieForModal] = useState<Movie | null>(null);
   const [trailerMovie, setTrailerMovie] = useState<Movie | null>(null);
@@ -82,6 +83,7 @@ function AppContent() {
         const moviesData = await fetchMovies().catch(() => MOVIES_DATABASE);
         if (moviesData && moviesData.length > 0) {
           setAllMovies(moviesData);
+          setHeroMovie((moviesData && moviesData[0]) || null);
         }
       } catch (err) {
         console.error('Initial movie data fetch failed, using fallback:', err);

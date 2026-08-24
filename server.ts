@@ -1,5 +1,8 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
+import https from 'https';
+import 'dotenv/config';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
@@ -25,7 +28,7 @@ function sanitizeUser(user: UserProfile): UserProfile {
 }
 
 // In-Memory Database Store (Stateful for session interactions)
-const moviesStore: Movie[] = [...MOVIES_DATABASE];
+let moviesStore: Movie[] = [...MOVIES_DATABASE];
 const usersStore: Map<string, UserProfile> = new Map(
   SAMPLE_USERS.map(u => {
     const copy = JSON.parse(JSON.stringify(u));
@@ -38,11 +41,11 @@ const activeTokensStore: Map<string, string> = new Map(); // token -> userId
 const backgroundRatingsStore: UserRating[] = [...SYNTHETIC_BACKGROUND_RATINGS];
 const userInteractionsLog: UserInteraction[] = [];
 
-// Initialize Recommendation Engines
-const tfidfEngine = new TFIDFEngine(moviesStore);
-let mfEngine = new MatrixFactorizationEngine(moviesStore, Array.from(usersStore.values()), backgroundRatingsStore);
-let hybridEngine = new HybridRecommendationEngine(moviesStore, tfidfEngine, mfEngine);
-let evaluator = new RecommendationEvaluator(moviesStore, Array.from(usersStore.values()), backgroundRatingsStore, tfidfEngine, mfEngine, hybridEngine);
+// Recommendation engine references (will be initialized after optional TMDB catalog load)
+let tfidfEngine: TFIDFEngine;
+let mfEngine: MatrixFactorizationEngine;
+let hybridEngine: HybridRecommendationEngine;
+let evaluator: RecommendationEvaluator;
 
 // Initialize Gemini Client
 let geminiClient: GoogleGenAI | null = null;
@@ -72,11 +75,134 @@ function refreshCollaborativeModel() {
   evaluator = new RecommendationEvaluator(moviesStore, Array.from(usersStore.values()), backgroundRatingsStore, tfidfEngine, mfEngine, hybridEngine);
 }
 
+// Populate moviesStore from TMDB when API key is provided
+async function populateMoviesFromTMDB() {
+  const key = process.env.TMDB_API_KEY;
+  if (!key || !key.trim()) return;
+
+  try {
+    // Fetch TMDB genres list
+    const genreRes = await fetch(`https://api.themoviedb.org/3/genre/movie/list?api_key=${key}&language=en-US`);
+    const genreData = await genreRes.json();
+    const genreMap: Record<number, string> = {};
+    (genreData.genres || []).forEach((g: any) => (genreMap[g.id] = g.name));
+
+    const seenTmdb = new Set<number>();
+    const collected: Movie[] = [];
+
+    // Helper to fetch a page of a TMDB list endpoint and expand details
+    async function fetchListPage(url: string) {
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.results || [];
+    }
+
+    // Try trending and popular endpoints and fetch details until we have a decent catalog
+    const endpoints = [
+      `https://api.themoviedb.org/3/trending/movie/week?api_key=${key}&language=en-US`,
+      `https://api.themoviedb.org/3/movie/popular?api_key=${key}&language=en-US&page=1`,
+      `https://api.themoviedb.org/3/movie/top_rated?api_key=${key}&language=en-US&page=1`
+    ];
+
+    for (const ep of endpoints) {
+      const results = await fetchListPage(ep);
+      for (const r of results) {
+        if (seenTmdb.has(r.id)) continue;
+        seenTmdb.add(r.id);
+
+        // Fetch details for each movie
+        try {
+          const detailRes = await fetch(`https://api.themoviedb.org/3/movie/${r.id}?api_key=${key}&language=en-US&append_to_response=credits`);
+          if (!detailRes.ok) continue;
+          const detail = await detailRes.json();
+
+          const director = (detail.credits?.crew || []).find((c: any) => c.job === 'Director')?.name || '';
+          const cast = (detail.credits?.cast || []).slice(0, 6).map((c: any) => c.name || '');
+          const genres = (detail.genres || []).map((g: any) => g.name as string);
+          const posterPath = detail.poster_path ? `https://image.tmdb.org/t/p/w500${detail.poster_path}` : '';
+          const backdropPath = detail.backdrop_path ? `https://image.tmdb.org/t/p/w1280${detail.backdrop_path}` : '';
+          const releaseYear = detail.release_date ? parseInt((detail.release_date || '').slice(0, 4)) : (detail.release_date || '') ? Number(detail.release_date) : 0;
+          const country = (detail.production_countries && detail.production_countries[0] && detail.production_countries[0].name) || 'Unknown';
+
+          const movie: Movie = {
+            id: `tmdb_${detail.id}`,
+            tmdbId: detail.id,
+            title: detail.title || detail.original_title || r.title,
+            originalTitle: detail.original_title,
+            genres: genres.length ? genres : (r.genre_ids || []).map((id: number) => genreMap[id]).filter(Boolean),
+            description: detail.overview || r.overview || '',
+            keywords: [],
+            director: director || '',
+            cast: cast,
+            releaseYear: releaseYear || (detail.release_date ? parseInt(detail.release_date.slice(0, 4)) : 0),
+            rating: detail.vote_average || r.vote_average || 0,
+            voteCount: detail.vote_count || r.vote_count || 0,
+            popularity: detail.popularity || r.popularity || 0,
+            posterUrl: posterPath,
+            backdropUrl: backdropPath,
+            duration: detail.runtime || 0,
+            language: detail.original_language || 'en',
+            country,
+            region: detail.production_countries && detail.production_countries[0] ? detail.production_countries[0].iso_3166_1 : undefined,
+            tags: [],
+            trailerYoutubeKey: undefined
+          };
+
+          // Only include movies with a valid poster and title
+          if (movie.title && movie.posterUrl) {
+            collected.push(movie);
+          }
+
+          // Stop early if we have a reasonable catalog
+          if (collected.length >= 200) break;
+        } catch (e) {
+          // ignore individual movie failures
+        }
+      }
+      if (collected.length >= 200) break;
+    }
+
+    if (collected.length > 0) {
+      moviesStore = collected;
+      console.log(`Populated moviesStore from TMDB: ${moviesStore.length} movies`);
+    }
+  } catch (e) {
+    console.warn('Failed to populate movies from TMDB, using built-in catalog.', e);
+  }
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
   app.use(express.json());
+
+  // If TMDB is configured, attempt to populate moviesStore before initializing engines
+  await populateMoviesFromTMDB();
+
+  // Initialize recommendation engines now that moviesStore is ready
+  tfidfEngine = new TFIDFEngine(moviesStore);
+  mfEngine = new MatrixFactorizationEngine(moviesStore, Array.from(usersStore.values()), backgroundRatingsStore);
+  hybridEngine = new HybridRecommendationEngine(moviesStore, tfidfEngine, mfEngine);
+  evaluator = new RecommendationEvaluator(moviesStore, Array.from(usersStore.values()), backgroundRatingsStore, tfidfEngine, mfEngine, hybridEngine);
+
+  // Start server — support optional HTTPS using environment-provided key/cert
+  const useHttps = (process.env.HTTPS === 'true') || (process.env.SSL_KEY_PATH && process.env.SSL_CERT_PATH);
+  if (useHttps) {
+    try {
+      const keyPath = process.env.SSL_KEY_PATH || path.resolve(process.cwd(), 'certs', 'localhost-key.pem');
+      const certPath = process.env.SSL_CERT_PATH || path.resolve(process.cwd(), 'certs', 'localhost.pem');
+      const key = fs.readFileSync(keyPath);
+      const cert = fs.readFileSync(certPath);
+      https.createServer({ key, cert }, app).listen(443, () => {
+        console.log('CineMatch HTTPS server listening on https://localhost');
+      });
+      return;
+    } catch (e) {
+      console.warn('Failed to start HTTPS server, falling back to HTTP:', e);
+    }
+  }
 
   // ===================== API ENDPOINTS =====================
 
